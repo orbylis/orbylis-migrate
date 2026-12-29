@@ -1,4 +1,5 @@
 {
+ "_note": "orbylis-keep-file: old names",
  "ids": {
   "io.elementary.ApplicationsMenu.Switchboard": "org.orbylis.ApplicationsMenu.Switchboard",
   "io.elementary.OSK": "org.orbylis.OSK",
