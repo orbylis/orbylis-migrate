@@ -104,6 +104,8 @@ write("/org/orbylis/web/homepage", "'already chosen'")
 write("/io/elementary/desktop/quick-settings/show-a11y", "true")
 write("/io/elementary/dock/launchers", "['com.oculusdesktop.web.desktop']")
 write("/org/gnome/desktop/wm/custom-command", "'oculus-dev shell'")
+write("/com/oculusdesktop/notifications/applications/a/bubbles", "false")
+write("/io/elementary/notifications/applications/a/bubbles", "true")
 person = user.User(sys.argv[1], sys.argv[2], log=print)
 person.dconf()
 person.dconf()
@@ -113,6 +115,7 @@ assert read("/org/orbylis/web/homepage") == "'already chosen'"
 assert read("/org/orbylis/desktop/quick-settings/show-a11y") == "true"
 assert read("/org/orbylis/dock/launchers") == "['org.orbylis.web.desktop']", read("/org/orbylis/dock/launchers")
 assert read("/org/gnome/desktop/wm/custom-command") == "'orbylis-dev shell'"
+assert read("/org/orbylis/notifications/applications/a/bubbles") == "false"
 """
         run = os.path.join(self.temporary.name, "run")
         os.mkdir(run, 0o700)

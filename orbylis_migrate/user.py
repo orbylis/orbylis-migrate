@@ -113,7 +113,8 @@ class User:
             elif "=" in line:
                 key, value = line.split("=", 1)
                 values[folder + key] = value
-        for key, value in values.items():
+        # Where two old places became one, our own is the later choice, so it is written last
+        for key, value in sorted(values.items(), key=lambda item: item[0].startswith("/com/oculusdesktop/")):
             new_key, new_value = names.identifiers(key), self.change(value)
             if new_key != key and new_key in values:
                 continue
