@@ -21,6 +21,11 @@ class System:
         self.failed = False
         self.moved = []
 
+    def move_failed(self, message):
+        if message.startswith("could not move"):
+            self.failed = True
+        self.log(message)
+
     def path(self, *parts):
         return os.path.join(self.root, *parts)
 
@@ -35,7 +40,9 @@ class System:
             if not os.path.exists(self.path(database)):
                 continue
             with open(self.path(database), encoding="utf-8") as handle:
-                present = [line.split(":", 1)[0] for line in handle]
+                entries = [line.rstrip("\n").split(":") for line in handle]
+            present = [entry[0] for entry in entries]
+            homes = {e[0]: e[5] for e in entries if tool == "usermod" and len(e) > 5}
             for old in present:
                 if not old.startswith("oculus-"):
                     continue
@@ -44,11 +51,14 @@ class System:
                     self.log("both accounts exist, left alone: %s and %s" % (old, new))
                     continue
                 prefix = [] if self.root == "/" else ["--prefix", self.root]
-                self.command([tool] + prefix + [flag, new, old])
+                # The home folder is only renamed in the record here; folders() moves it
+                home = homes.get(old, "")
+                moved = ["-d", home.replace("/oculus", "/orbylis")] if "/oculus" in home else []
+                self.command([tool] + prefix + [flag, new] + moved + [old])
 
     def folders(self):
         for base in ("var/lib", "var/cache", "var/log", "var/spool", "var/lib/waydroid", "etc"):
-            self.moved += files.rename_children(self.path(base), True, self.log)
+            self.moved += files.rename_children(self.path(base), True, self.move_failed)
 
     def configuration(self):
         """Settings files written on this computer, under /etc. A file the old image shipped and nobody touched is
@@ -68,7 +78,7 @@ class System:
             if os.path.exists(new) and not os.path.isdir(new):
                 self.log("the new image ships its own, left alone: " + old)
                 continue
-            if files.move(old, new, False, self.log):
+            if files.move(old, new, False, self.move_failed):
                 self.moved.append(new)
         for base in self.moved:
             if base.startswith(self.path("etc") + os.sep):

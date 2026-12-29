@@ -1,8 +1,10 @@
 # orbylis-keep-file
+import errno
 import os
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 from orbylis_migrate import system
 
@@ -45,7 +47,8 @@ class SystemMigration(Base):
         self.migration().accounts()
         prefix = ["--prefix", self.root]
         self.assertEqual(self.commands, [["groupmod", *prefix, "-n", "orbylis-rgb", "oculus-rgb"],
-                                         ["usermod", *prefix, "-l", "orbylis-lighting", "oculus-lighting"]])
+                                         ["usermod", *prefix, "-l", "orbylis-lighting", "-d", "/var/lib/orbylis-lighting",
+                                          "oculus-lighting"]])
 
     def test_an_account_already_there_is_left_alone(self):
         self.put("etc/group", "oculus-rgb:x:970:\norbylis-rgb:x:969:\n")
@@ -120,6 +123,17 @@ class SystemMigration(Base):
         self.commands.clear()
         self.assertEqual(self.migration().migrate(), 0)
         self.assertEqual(self.commands, [])
+
+    def test_a_folder_the_kernel_will_not_rename_is_copied(self):
+        self.put("etc/oculus/a.conf", "1")
+
+        def refuse(old, new):
+            raise OSError(errno.EXDEV, "cross-device")
+
+        with mock.patch("os.rename", refuse):
+            self.migration().folders()
+        self.assertEqual(self.read("etc/orbylis/a.conf"), "1")
+        self.assertEqual(os.readlink(self.at("etc/oculus")), "orbylis")
 
     def test_a_failed_command_is_tried_again_next_boot(self):
         self.put("etc/group", "oculus-rgb:x:970:\n")

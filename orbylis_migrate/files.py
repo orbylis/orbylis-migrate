@@ -1,6 +1,9 @@
 # orbylis-keep-file
 """Moving and rewriting files, the same way for the system and for a home folder."""
+import errno
 import os
+import shutil
+import subprocess
 
 from . import names
 
@@ -43,6 +46,22 @@ def rewrite(path, change):
     return False
 
 
+def rename(old, new):
+    """os.rename, falling back to a copy for a folder the kernel will not rename (one still in a lower layer)."""
+    try:
+        os.rename(old, new)
+    except OSError as error:
+        if error.errno != errno.EXDEV:
+            raise
+        # cp keeps owners, links and security labels, which shutil would lose
+        if subprocess.run(["cp", "-a", "--", old, new]).returncode != 0:
+            raise
+        if os.path.isdir(old) and not os.path.islink(old):
+            shutil.rmtree(old)
+        else:
+            os.unlink(old)
+
+
 def move(old, new, link, log):
     """Renames old to new, leaving a link behind so a rolled-back system still finds it. Returns whether it moved."""
     if os.path.islink(old) or not os.path.exists(old) or old == new:
@@ -53,7 +72,11 @@ def move(old, new, link, log):
         else:
             log("both exist, left alone: %s and %s" % (old, new))
             return False
-    os.rename(old, new)
+    try:
+        rename(old, new)
+    except OSError as error:
+        log("could not move %s: %s" % (old, error))
+        return False
     if link:
         os.symlink(os.path.basename(new), old)
     return True
