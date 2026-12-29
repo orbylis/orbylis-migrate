@@ -1,0 +1,15 @@
+# orbylis-keep-file
+[Unit]
+Description=Move this computer's Oculus Desktop names to Orbylis
+DefaultDependencies=no
+After=local-fs.target
+Before=systemd-sysusers.service systemd-tmpfiles-setup.service sysinit.target
+ConditionPathExists=!/etc/orbylis-migrate/system.done
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/orbylis-migrate-system
+
+[Install]
+WantedBy=sysinit.target

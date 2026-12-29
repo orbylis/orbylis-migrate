@@ -1,0 +1,12 @@
+# orbylis-keep-file
+[Unit]
+Description=Move your Oculus Desktop settings and files to Orbylis
+Before=graphical-session-pre.target xdg-desktop-autostart.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/orbylis-migrate-user
+
+[Install]
+WantedBy=graphical-session-pre.target
