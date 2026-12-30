@@ -180,6 +180,37 @@ void test_settings () {
     }
 }
 
+/* The dock follows GNOME Web to Web only when the upgrade replaces it: one installed from elsewhere stays */
+void test_dock_follows_gnome_web () {
+    if (Environment.find_program_in_path ("dconf") == null) {
+        Test.skip ("needs dconf");
+        return;
+    }
+
+    const string KEY = "/org/orbylis/dock/launchers";
+    string[,] cases = {
+        { "false", "['org.gnome.Epiphany.desktop']", "['org.gnome.Epiphany.desktop']" },
+        { "true", "['org.gnome.Epiphany.desktop', 'a.desktop']", "['org.orbylis.web.desktop', 'a.desktop']" },
+        { "true", "['org.orbylis.web.desktop', 'org.gnome.Epiphany.desktop']", "['org.orbylis.web.desktop']" }
+    };
+    for (int i = 0; i < cases.length[0]; i++) {
+        var f = new Fixture ();
+        var bus = new Bus (f);
+        var runner = new HomeRunner (f, bus);
+        if (cases[i, 0] == "true") {
+            f.box.put ("root/var/lib/orbylis-migrate/apps.done",
+                       "{\"old\" : [\"app/org.gnome.Epiphany/x86_64/stable\"]}");
+        }
+        runner.run ({ "dconf", "write", KEY, cases[i, 1] });
+        try {
+            f.person (runner).dconf ();
+        } catch (Error e) {
+            error ("%s", e.message);
+        }
+        assert_cmpstr (runner.run ({ "dconf", "read", KEY }).text ().strip (), CompareOperator.EQ, cases[i, 2]);
+    }
+}
+
 void test_permissions () {
     if (!FileUtils.test ("/usr/libexec/xdg-permission-store", FileTest.IS_EXECUTABLE)) {
         Test.skip ("needs the permission store");
@@ -344,6 +375,7 @@ public static int main (string[] args) {
     Test.add_func ("/user/folders", test_folders);
     Test.add_func ("/user/launchers-and-keys", test_launchers_and_keys);
     Test.add_func ("/user/settings", test_settings);
+    Test.add_func ("/user/dock-gnome-web", test_dock_follows_gnome_web);
     Test.add_func ("/user/permissions", test_permissions);
     Test.add_func ("/user/keyring", test_keyring);
     Test.add_func ("/user/locked-keyring", test_locked_keyring);

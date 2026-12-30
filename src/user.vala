@@ -150,6 +150,17 @@ public class Migrate.User : Object {
 
     /* Settings */
 
+    /* A dock or favourites list that had GNOME Web has Web in its place, once */
+    private static string web_launcher (string value) {
+        var old = "'%s.desktop'".printf (Apps.GNOME_WEB);
+        var web = "'%s.desktop'".printf (Apps.WEB);
+        if (!(web in value)) {
+            return value.replace (old, web);
+        }
+
+        return value.replace (old + ", ", "").replace (", " + old, "");
+    }
+
     /* Copies settings to their new places, without replacing any already made there. The old ones stay for a
      * rolled-back system. */
     public void dconf () throws Error {
@@ -179,9 +190,13 @@ public class Migrate.User : Object {
             return first != second ? first - second : strcmp (a, b);
         });
 
+        var gnome_web = Apps.replaces_gnome_web (root);
         foreach (unowned string key in keys.data) {
             var new_key = Names.identifiers (key);
             var new_value = change (values[key]);
+            if (gnome_web && key.has_suffix ("/launchers")) {
+                new_value = web_launcher (new_value);
+            }
             if (new_key != key && values.contains (new_key)) {
                 continue;
             }

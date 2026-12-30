@@ -14,6 +14,9 @@ part is safe to run again.
 | `orbylis-migrate-cleanup` | after the first sign-in | removes the replaced apps, the old remote and the pin on the Oculus system (`/boot` is 1 GiB: a pinned third system would stop later updates) |
 | `orbylis-migrate-notice` | with the desktop | says once which apps have no new version, or that settings did not move |
 
+An app from the Oculus remote becomes the one with the Orbylis id. GNOME Web becomes Web, which took its place on
+Oculus Desktop: Web imports its profile when first started, and a dock icon follows.
+
 Old folder names stay as links and old settings stay in place, so going back with `bootc rollback` still works. A
 keyring item that was relabelled is not found by the old system.
 

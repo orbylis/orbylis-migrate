@@ -32,6 +32,26 @@ void test_already_installed () {
     assert_cmpint (plan.old_refs.length, CompareOperator.EQ, 1);
 }
 
+/* Web took GNOME Web's place on Oculus Desktop: a copy from the Oculus remote becomes it, not a second time */
+void test_gnome_web () {
+    const string EPIPHANY = "app/org.gnome.Epiphany/x86_64/stable";
+    var plan = Migrate.Apps.plan ({ OLD[0], EPIPHANY }, available ());
+    assert_cmpint (plan.install.length, CompareOperator.EQ, 1);
+    assert_cmpint (plan.old_refs.length, CompareOperator.EQ, 2);
+    assert_cmpstr (plan.new_refs[1], CompareOperator.EQ, "app/org.orbylis.web/x86_64/stable");
+    assert_cmpint (plan.kept.length, CompareOperator.EQ, 0);
+
+    var box = new Sandbox ();
+    assert_false (Migrate.Apps.replaces_gnome_web (box.root));
+    try {
+        Migrate.Apps.write (box.at ("var/lib/orbylis-migrate/cleanup.done"), plan);
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+    assert_true (Migrate.Apps.replaces_gnome_web (box.root));
+    box.remove ();
+}
+
 void test_plan_file () {
     var box = new Sandbox ();
     try {
@@ -100,6 +120,7 @@ public static int main (string[] args) {
     Test.init (ref args);
     Test.add_func ("/apps/plan", test_plan);
     Test.add_func ("/apps/already-installed", test_already_installed);
+    Test.add_func ("/apps/gnome-web", test_gnome_web);
     Test.add_func ("/apps/plan-file", test_plan_file);
     Test.add_func ("/apps/overrides", test_overrides);
     Test.add_func ("/apps/masks-and-pins", test_patterns);

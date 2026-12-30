@@ -17,10 +17,14 @@ namespace Migrate.Apps {
         public string[] kept = {};
     }
 
+    /* Web took GNOME Web's place on Oculus Desktop (its ADR 0040), and imports its profile when first started */
+    public const string GNOME_WEB = "org.gnome.Epiphany";
+    public const string WEB = "org.orbylis.web";
+
     /* The ref on the Orbylis remote that takes the place of one. A driver extension follows the new image's driver. */
     public string replacement (string old_ref, string? nvidia = null) {
         var parts = old_ref.split ("/");
-        var name = Names.identifiers (parts[1]);
+        var name = parts[0] == "app" && parts[1] == GNOME_WEB ? WEB : Names.identifiers (parts[1]);
         var at = name.index_of (".nvidia-");
         if (nvidia != null && at > 0 && (name.substring (0, at).has_suffix (".GL")
                                          || name.substring (0, at).has_suffix (".GL32"))) {
@@ -63,6 +67,23 @@ namespace Migrate.Apps {
         result.new_refs = (owned) new_refs;
         result.kept = (owned) kept;
         return result;
+    }
+
+    /* Whether the upgrade of the system at root replaces GNOME Web, going by the plan it left */
+    public bool replaces_gnome_web (string root) {
+        foreach (unowned string name in new string[] { "apps.done", "cleanup.done" }) {
+            var plan = read (Path.build_filename (root, "var/lib/orbylis-migrate", name));
+            if (plan == null) {
+                continue;
+            }
+            foreach (unowned string old_ref in plan.old_refs) {
+                if (old_ref.has_prefix ("app/%s/".printf (GNOME_WEB))) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private Json.Array strings (string[] values) {
