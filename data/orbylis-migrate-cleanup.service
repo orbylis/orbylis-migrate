@@ -1,0 +1,13 @@
+# orbylis-keep-file
+[Unit]
+Description=Remove the Oculus Desktop apps that have been replaced
+ConditionPathExists=/var/lib/orbylis-migrate/signed-in
+ConditionPathExists=/var/lib/orbylis-migrate/apps.done
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/dbus-run-session -- /usr/libexec/orbylis-upgrade-helper cleanup
+
+[Install]
+WantedBy=multi-user.target

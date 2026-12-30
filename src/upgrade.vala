@@ -1,0 +1,405 @@
+/* orbylis-keep-file
+ *
+ * The work behind the upgrade screen, run as root (pkexec) by org.orbylis.upgrade.
+ *
+ *     check     can the computer be upgraded at all?
+ *     run       on the splash image: download Orbylis and the replacement apps, ready for a restart
+ *     finish    on the first Orbylis start: install the downloaded apps
+ *     go-back   return to Oculus
+ *     cleanup   after the first sign-in that worked: remove the old apps and their remote
+ *     restart
+ *
+ * Each line said is for the screen: "state NAME", "progress PERCENT", "error CODE DETAIL" or "done". */
+
+namespace Migrate {
+    public errordomain Refused {
+        SPACE,
+        ENCRYPTING,
+        DOWNLOAD,
+        FAILED
+    }
+}
+
+public class Migrate.Upgrade : Object {
+    public const uint64 GIB = 1024 * 1024 * 1024;
+    // The image unpacked is about this many times its download
+    private const double EXPANSION = 2.8;
+    private const uint64 MARGIN = 5 * GIB;
+    public const string[] CONFIG = { "/usr/lib/orbylis-migrate/upgrade.conf", "/etc/orbylis-migrate/upgrade.conf" };
+
+    public signal void said (string line);
+
+    public string image = "ghcr.io/orbylis/os-image:27.0";
+    public string flatpakrepo = "/usr/share/orbylis-migrate/orbylis.flatpakrepo";
+    public string bootc = "bootc";
+    /* Tests say how much room there is */
+    public int64 free_for_test = -1;
+
+    private Flatpaks? given;
+    private Runner runner;
+    private string root;
+    private int percent = -1;
+
+    public Upgrade (Flatpaks? flatpaks = null, Runner? runner = null, string root = "/") {
+        given = flatpaks;
+        this.runner = runner ?? new Runner ();
+        this.root = root;
+    }
+
+    public void configure (string[] files = CONFIG) {
+        var settings = new KeyFile ();
+        foreach (unowned string file in files) {
+            try {
+                settings.load_from_file (file, KeyFileFlags.NONE);
+                if (settings.has_key ("upgrade", "image")) {
+                    image = settings.get_string ("upgrade", "image");
+                }
+                if (settings.has_key ("upgrade", "flatpakrepo")) {
+                    flatpakrepo = settings.get_string ("upgrade", "flatpakrepo");
+                }
+            } catch (Error e) {
+                if (!(e is FileError.NOENT)) {
+                    warning ("%s: %s", file, e.message);
+                }
+            }
+        }
+    }
+
+    private Flatpaks flatpaks () throws Error {
+        if (given == null) {
+            given = new SystemFlatpaks (runner);
+        }
+
+        return given;
+    }
+
+    private string path (string relative) {
+        return Path.build_filename (root, relative);
+    }
+
+    private string state (string name) {
+        return path ("var/lib/orbylis-migrate/" + name);
+    }
+
+    public void say (string line) {
+        said (line);
+    }
+
+    private void progress (double fraction) {
+        var now = (int) (fraction.clamp (0, 1) * 100);
+        if (now != percent) {
+            percent = now;
+            say ("progress %d".printf (now));
+        }
+    }
+
+    private string output (string[] argv) throws Refused {
+        var result = runner.run (argv);
+        if (!result.ok) {
+            var errors = result.errors.strip ().replace ("\n", " ");
+            throw new Refused.FAILED ("%s", errors != "" ? errors : argv[0]);
+        }
+
+        return result.text ();
+    }
+
+    private bool encrypting () throws Error {
+        string cmdline;
+        FileUtils.get_contents (path ("proc/cmdline"), out cmdline);
+        foreach (unowned string word in cmdline.split_set (" \n")) {
+            if (word.has_prefix ("oculus.encrypt=")) {
+                return true;
+            }
+        }
+
+        return FileUtils.test (path ("boot/oculus/encrypt.cred"), FileTest.EXISTS);
+    }
+
+    private uint64 free_space () {
+        if (free_for_test >= 0) {
+            return free_for_test;
+        }
+
+        Posix.statvfs stat;
+        if (Posix.statvfs_exec (path ("var"), out stat) != 0) {
+            return 0;
+        }
+
+        return (uint64) stat.f_bavail * (uint64) stat.f_frsize;
+    }
+
+    public void check (uint64 needed = 25 * GIB) throws Error {
+        if (encrypting ()) {
+            throw new Refused.ENCRYPTING ("");
+        }
+        var free = free_space ();
+        if (needed > free) {
+            throw new Refused.SPACE ("%s", (needed - free).to_string ());
+        }
+    }
+
+    /* The image's download size and NVIDIA driver */
+    private void inspect (out uint64 size, out string? nvidia) throws Error {
+        var parser = new Json.Parser ();
+        parser.load_from_data (output ({ "skopeo", "inspect", "--no-tags", "docker://" + image }));
+        var info = parser.get_root ().get_object ();
+        size = 0;
+        if (info.has_member ("LayersData")) {
+            foreach (var layer in info.get_array_member ("LayersData").get_elements ()) {
+                size += layer.get_object ().get_int_member ("Size");
+            }
+        }
+        nvidia = null;
+        if (info.has_member ("Labels")) {
+            var labels = info.get_object_member ("Labels");
+            if (labels.has_member ("org.orbylis.nvidia.version")) {
+                nvidia = labels.get_string_member ("org.orbylis.nvidia.version");
+            }
+        }
+    }
+
+    /* Keeps the Oculus deployment, however many switches follow */
+    private void pin () throws Error {
+        var parser = new Json.Parser ();
+        parser.load_from_data (output ({ "rpm-ostree", "status", "--json" }));
+        var deployments = parser.get_root ().get_object ().get_array_member ("deployments");
+        for (uint index = 0; index < deployments.get_length (); index++) {
+            var deployment = deployments.get_object_element (index);
+            var origin = deployment.get_string_member_with_default ("container-image-reference", "");
+            if (!deployment.get_boolean_member_with_default ("booted", false)
+                && !deployment.get_boolean_member_with_default ("staged", false) && "oculus-desktop/" in origin) {
+                if (!deployment.get_boolean_member_with_default ("pinned", false)) {
+                    output ({ "ostree", "admin", "pin", index.to_string () });
+                }
+                return;
+            }
+        }
+    }
+
+    public void run () throws Error {
+        say ("state checking");
+        check ();
+        pin ();
+
+        uint64 image_size;
+        string? nvidia;
+        HashTable<string, RefSize> remote;
+        Apps.Plan plan;
+        try {
+            inspect (out image_size, out nvidia);
+            flatpaks ().add_remote (Apps.NEW_REMOTE, flatpakrepo);
+            remote = flatpaks ().available (Apps.NEW_REMOTE);
+            var available = new GenericSet<string> (str_hash, str_equal);
+            remote.foreach ((name, size) => available.add (name));
+            plan = Apps.plan (flatpaks ().installed (Apps.OLD_REMOTE), available,
+                              flatpaks ().installed (Apps.NEW_REMOTE), nvidia);
+        } catch (Error e) {
+            throw new Refused.DOWNLOAD ("%s", e.message);
+        }
+
+        uint64 downloads = 0;
+        uint64 unpacked = 0;
+        foreach (unowned string wanted in plan.install) {
+            downloads += remote[wanted].download;
+            unpacked += remote[wanted].installed;
+        }
+        check ((uint64) (image_size * EXPANSION) + downloads + unpacked + MARGIN);
+
+        double total = image_size + downloads;
+        say ("state apps");
+        progress (0);
+        try {
+            flatpaks ().download (plan.install, (done, size) => {
+                progress (size > 0 ? (double) done / size * downloads / total : 0);
+            });
+        } catch (Error e) {
+            throw new Refused.DOWNLOAD ("%s", e.message);
+        }
+        Apps.write (state ("plan.json"), plan);
+
+        say ("state system");
+        switch_system ((fraction) => progress ((downloads + fraction * image_size) / total));
+        progress (1);
+        say ("done");
+    }
+
+    private delegate void Fraction (double fraction);
+
+    /* How far a line of bootc's progress says the download is, or -1 */
+    public static double switch_fraction (string line) {
+        var parser = new Json.Parser ();
+        try {
+            parser.load_from_data (line);
+        } catch (Error e) {
+            return -1;
+        }
+
+        var root = parser.get_root ();
+        if (root == null || root.get_node_type () != Json.NodeType.OBJECT) {
+            return -1;
+        }
+        var event = root.get_object ();
+        if (event.get_string_member_with_default ("type", "") != "ProgressBytes"
+            || event.get_string_member_with_default ("task", "") != "pulling") {
+            return -1;
+        }
+        var cached = event.get_int_member_with_default ("bytesCached", 0);
+        var whole = event.get_int_member_with_default ("bytesTotal", 0) + cached;
+        return whole > 0 ? (double) (event.get_int_member_with_default ("bytes", 0) + cached) / whole : -1;
+    }
+
+    /* bootc downloads and stages the new system, which the next restart starts */
+    private void switch_system (Fraction fraction) throws Error {
+        int ends[2];
+        Unix.open_pipe (ends, Posix.FD_CLOEXEC);
+
+        Subprocess process;
+        {
+            // Closed with the launcher, so that the end of the progress is seen when bootc ends
+            var launcher = new SubprocessLauncher (SubprocessFlags.STDOUT_PIPE | SubprocessFlags.STDERR_MERGE);
+            launcher.take_fd (ends[1], 3);
+            process = launcher.spawnv ({ bootc, "switch", "--enforce-container-sigpolicy", "--progress-fd", "3", image });
+        }
+
+        var printed = new DataInputStream (process.get_stdout_pipe ());
+        var reader = new Thread<string> ("bootc", () => {
+            var last = "";
+            try {
+                string? line;
+                while ((line = printed.read_line_utf8 ()) != null) {
+                    if (line.strip () != "") {
+                        last = line.strip ();
+                    }
+                }
+            } catch (Error e) {
+                warning ("%s", e.message);
+            }
+            return last;
+        });
+
+        var events = new DataInputStream (new UnixInputStream (ends[0], true));
+        string? line;
+        while ((line = events.read_line_utf8 ()) != null) {
+            var now = switch_fraction (line);
+            if (now >= 0) {
+                fraction (now);
+            }
+        }
+        process.wait ();
+        var last = reader.join ();
+        if (!process.get_successful ()) {
+            throw new Refused.DOWNLOAD ("%s", last);
+        }
+    }
+
+    private void deploy (string[] refs, bool offline) throws Error {
+        Progress report = (done, size) => progress (size > 0 ? (double) done / size : 0);
+        try {
+            flatpaks ().deploy (refs, offline, report);
+        } catch (Error e) {
+            if (!offline) {
+                throw e;
+            }
+            // Something the download should have brought is not there: get it now
+            message ("installing without a network failed: %s", e.message);
+            flatpaks ().deploy (refs, false, report);
+        }
+    }
+
+    public void finish () throws Error {
+        var plan = Apps.read (state ("plan.json"));
+        var downloaded = plan != null;
+        say ("state installing");
+        progress (0);
+
+        if (plan == null) {
+            // Switched by hand, without the upgrade screen: nothing was downloaded
+            var installed = flatpaks ().installed (Apps.OLD_REMOTE);
+            plan = new Apps.Plan ();
+            if (installed.length > 0) {
+                var available = new GenericSet<string> (str_hash, str_equal);
+                flatpaks ().available (Apps.NEW_REMOTE).foreach ((name, size) => available.add (name));
+                plan = Apps.plan (installed, available, flatpaks ().installed (Apps.NEW_REMOTE));
+            }
+        }
+
+        if (plan.install.length > 0) {
+            deploy (plan.install, downloaded);
+        }
+        Apps.carry_overrides (flatpaks ().path);
+        Apps.carry_patterns (runner);
+        Apps.hide (flatpaks ().path, plan.old_refs);
+        flatpaks ().disable_remote (Apps.OLD_REMOTE);
+        // For the notice after sign-in
+        var kept = string.joinv ("\n", plan.kept);
+        DirUtils.create_with_parents (state (""), 0755);
+        FileUtils.set_contents (state ("kept"), kept == "" ? "" : kept + "\n");
+        Apps.write (state ("apps.done"), plan);
+        FileUtils.unlink (state ("plan.json"));
+        progress (1);
+        say ("done");
+    }
+
+    public void cleanup () throws Error {
+        var plan = Apps.read (state ("apps.done"));
+        if (plan == null) {
+            return;
+        }
+
+        var installed = flatpaks ().installed (Apps.OLD_REMOTE);
+        var present = flatpaks ().installed (Apps.NEW_REMOTE);
+        string[] gone = {};
+        for (int i = 0; i < plan.old_refs.length; i++) {
+            if (plan.old_refs[i] in installed && plan.new_refs[i] in present) {
+                gone += plan.old_refs[i];
+            }
+        }
+        flatpaks ().uninstall (gone);
+        if (flatpaks ().installed (Apps.OLD_REMOTE).length == 0) {
+            flatpaks ().remove_remote (Apps.OLD_REMOTE);
+        }
+        FileUtils.rename (state ("apps.done"), state ("cleanup.done"));
+    }
+
+    public void go_back () throws Error {
+        say ("state going-back");
+        output ({ "bootc", "rollback" });
+        restart ();
+    }
+
+    public void restart () throws Error {
+        output ({ "systemctl", "reboot" });
+    }
+
+    /* One command, as the helper is run. Returns its exit status. */
+    public int command (string name) {
+        try {
+            switch (name) {
+                case "check":
+                    check ();
+                    say ("done");
+                    break;
+                case "run": run (); break;
+                case "finish": finish (); break;
+                case "go-back": go_back (); break;
+                case "cleanup": cleanup (); break;
+                case "restart": restart (); break;
+                default:
+                    printerr ("usage: orbylis-upgrade-helper check|run|finish|go-back|cleanup|restart\n");
+                    return 2;
+            }
+        } catch (Refused e) {
+            var code = (e is Refused.SPACE) ? "space" : (e is Refused.ENCRYPTING) ? "encrypting"
+                       : (e is Refused.DOWNLOAD) ? "download" : "failed";
+            say ("error %s %s".printf (code, e.message.replace ("\n", " ")));
+            return 1;
+        } catch (Error e) {
+            // Whatever it is, the screen must say something
+            say ("error failed %s".printf (e.message.replace ("\n", " ")));
+            printerr ("orbylis-upgrade-helper: %s\n", e.message);
+            return 1;
+        }
+
+        return 0;
+    }
+}

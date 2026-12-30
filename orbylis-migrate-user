@@ -1,6 +1,0 @@
-#!/usr/bin/python3 -I
-# orbylis-keep-file
-import sys
-sys.path.insert(0, "/usr/lib/orbylis-migrate")
-from orbylis_migrate import user
-sys.exit(user.main())

@@ -1,0 +1,11 @@
+# orbylis-keep-file
+[Unit]
+Description=Moving a person's Oculus Desktop settings, asked for by the login screen
+
+[Socket]
+ListenStream=/run/orbylis-migrate.sock
+SocketMode=0600
+Accept=yes
+
+[Install]
+WantedBy=sockets.target

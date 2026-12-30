@@ -1,0 +1,13 @@
+# orbylis-keep-file
+[Unit]
+Description=Move a person's Oculus Desktop settings and files to Orbylis
+After=systemd-homed.service
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/bin/systemd-inhibit --what=sleep:shutdown:idle --who=orbylis-migrate --why="Moving your settings" /usr/libexec/orbylis-migrate-person
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+IgnoreSIGPIPE=yes
+RuntimeMaxSec=30min
