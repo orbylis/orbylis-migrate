@@ -39,6 +39,8 @@ public class Migrate.SystemFlatpaks : Flatpaks {
         if (!result.ok) {
             throw new Failure.FAILED ("%s", result.errors.strip ());
         }
+        // The command changed what the library has already read
+        installation.drop_caches ();
     }
 
     public override void add_remote (string name, string flatpakrepo) throws Error {

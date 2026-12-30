@@ -124,6 +124,9 @@ void test_welcome () {
     var screen = new Screen ();
     assert_true (says (screen.window, "Upgrade to Orbylis Desktop"));
     assert_cmpstr (screen.ran (), CompareOperator.EQ, "");
+    var focused = screen.window.get_focus ();
+    assert_true (focused is Gtk.Button);
+    assert_cmpstr (((Gtk.Button) focused).label, CompareOperator.EQ, "Upgrade");
     shot (screen.window, "splash-welcome");
     click (screen.window, "Not Now");
     assert_cmpstr (screen.ran (), CompareOperator.EQ, "go-back");

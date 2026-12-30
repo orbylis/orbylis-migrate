@@ -63,6 +63,7 @@ install_data('data/orbylis-migrate-notice.desktop', install_dir: get_option('sys
 install_data('data/orbylis.flatpakrepo', install_dir: datadir / 'orbylis-migrate')
 install_data('data/orbylis-upgrade.sysusers', install_dir: prefix / 'lib/sysusers.d', rename: 'orbylis-upgrade.conf')
 install_data('data/orbylis-upgrade.tmpfiles', install_dir: prefix / 'lib/tmpfiles.d', rename: 'orbylis-upgrade.conf')
+install_data('data/orbylis-upgrade.cil', install_dir: datadir / 'orbylis-upgrade')
 install_data('data/49-orbylis-upgrade.rules', install_dir: datadir / 'polkit-1/rules.d')
 install_data('data/orbylis-upgrade-session', install_dir: libexecdir, install_mode: 'rwxr-xr-x')
 

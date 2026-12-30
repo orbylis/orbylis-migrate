@@ -19,6 +19,9 @@ BuildRequires: pkgconfig(gtk4)
 BuildRequires: pkgconfig(json-glib-1.0)
 BuildRequires: pkgconfig(libnm)
 # Tests
+# For the tests of the real installation
+BuildRequires: flatpak
+BuildRequires: ostree
 BuildRequires: dbus-daemon
 BuildRequires: dconf
 BuildRequires: libsecret
@@ -89,3 +92,4 @@ finishes the move.
 %{_sysusersdir}/orbylis-upgrade.conf
 %{_tmpfilesdir}/orbylis-upgrade.conf
 %{_datadir}/polkit-1/rules.d/49-orbylis-upgrade.rules
+%{_datadir}/orbylis-upgrade/

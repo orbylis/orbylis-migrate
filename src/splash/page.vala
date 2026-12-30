@@ -89,6 +89,8 @@ public class Splash.Page : Gtk.Box {
         };
         if (suggested) {
             button.add_css_class ("suggested-action");
+            // What Enter does: otherwise the first button, which goes back, has the focus
+            button.map.connect (() => button.grab_focus ());
         }
         action_area.append (button);
         return button;
