@@ -211,6 +211,24 @@ void test_dock_follows_gnome_web () {
     }
 }
 
+void test_default_browser () {
+    foreach (var replaced in new bool[] { false, true }) {
+        var f = new Fixture ();
+        if (replaced) {
+            f.box.put ("root/var/lib/orbylis-migrate/apps.done",
+                       "{\"old\" : [\"app/org.gnome.Epiphany/x86_64/stable\"]}");
+        }
+        f.put (".config/mimeapps.list", "[Default Applications]\ntext/html=org.gnome.Epiphany.desktop\n");
+        try {
+            f.person (new Migrate.Runner ()).launchers ();
+        } catch (Error e) {
+            error ("%s", e.message);
+        }
+        var wanted = replaced ? "text/html=org.orbylis.web.desktop" : "text/html=org.gnome.Epiphany.desktop";
+        assert_true (wanted in f.read (".config/mimeapps.list"));
+    }
+}
+
 void test_permissions () {
     if (!FileUtils.test ("/usr/libexec/xdg-permission-store", FileTest.IS_EXECUTABLE)) {
         Test.skip ("needs the permission store");
@@ -376,6 +394,7 @@ public static int main (string[] args) {
     Test.add_func ("/user/launchers-and-keys", test_launchers_and_keys);
     Test.add_func ("/user/settings", test_settings);
     Test.add_func ("/user/dock-gnome-web", test_dock_follows_gnome_web);
+    Test.add_func ("/user/default-browser", test_default_browser);
     Test.add_func ("/user/permissions", test_permissions);
     Test.add_func ("/user/keyring", test_keyring);
     Test.add_func ("/user/locked-keyring", test_locked_keyring);

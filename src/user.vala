@@ -117,8 +117,16 @@ public class Migrate.User : Object {
             }
         }
 
-        Files.rewrite (Path.build_filename (config, "mimeapps.list"), change);
-        Files.rewrite (Path.build_filename (data, "applications/mimeapps.list"), change);
+        // Defaults naming GNOME Web follow it to Web: nothing else moves them, its login script no longer runs
+        var gnome_web = Apps.replaces_gnome_web (root);
+        foreach (unowned string file in new string[] { Path.build_filename (config, "mimeapps.list"),
+                                                       Path.build_filename (config, "pantheon-mimeapps.list"),
+                                                       Path.build_filename (data, "applications/mimeapps.list") }) {
+            Files.rewrite (file, (text) => {
+                var changed = change (text);
+                return gnome_web ? changed.replace (Apps.GNOME_WEB + ".desktop", Apps.WEB + ".desktop") : changed;
+            });
+        }
     }
 
     public void ssh () throws Error {
