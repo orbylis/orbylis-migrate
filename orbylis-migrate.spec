@@ -1,7 +1,7 @@
 # orbylis-keep-file
 Name:       orbylis-migrate
 Version:    27.0
-Release:    1%{?dist}
+Release:    %autorelease
 Summary:    Moves an Oculus Desktop computer to Orbylis Desktop
 License:    GPL-3.0-or-later
 URL:        https://github.com/orbylis/orbylis-migrate
@@ -93,3 +93,5 @@ finishes the move.
 %{_tmpfilesdir}/orbylis-upgrade.conf
 %{_datadir}/polkit-1/rules.d/49-orbylis-upgrade.rules
 %{_datadir}/orbylis-upgrade/
+%changelog
+%autochangelog
