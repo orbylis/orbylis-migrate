@@ -4,6 +4,7 @@ const uint64 GIB = 1024 * 1024 * 1024;
 const string WEB = "app/com.oculusdesktop.web/x86_64/stable";
 const string GONE = "app/com.example.Gone/x86_64/stable";
 const string NEW_WEB = "app/org.orbylis.web/x86_64/stable";
+const string PAPERS = "app/org.gnome.Papers/x86_64/stable";
 
 class FakeFlatpaks : Migrate.Flatpaks {
     public GenericArray<string> calls = new GenericArray<string> ();
@@ -30,6 +31,7 @@ class FakeFlatpaks : Migrate.Flatpaks {
         }
         var refs = new HashTable<string, Migrate.RefSize> (str_hash, str_equal);
         refs[NEW_WEB] = new Migrate.RefSize (100, 400);
+        refs[PAPERS] = new Migrate.RefSize (100, 400);
         return refs;
     }
 
@@ -194,6 +196,35 @@ void test_finish_and_cleanup () {
     assert_true (f.box.exists ("var/lib/orbylis-migrate/cleanup.done"));
 }
 
+/* An app both remotes have under one id has changed remote: it must stay in the menu */
+void test_same_id_stays_visible () {
+    var f = first_boot ();
+    f.flatpaks.old_refs = { WEB, PAPERS };
+    var plan = Migrate.Apps.plan (f.flatpaks.old_refs, names (NEW_WEB, PAPERS));
+    try {
+        Migrate.Apps.write (f.box.at ("var/lib/orbylis-migrate/plan.json"), plan);
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+    const string ENTRY = "[Desktop Entry]\nName=App\n";
+    var exports = "var/lib/flatpak/app/%s/current/active/export/share/applications/%s.desktop";
+    var web = exports.printf ("com.oculusdesktop.web", "com.oculusdesktop.web");
+    var papers = exports.printf ("org.gnome.Papers", "org.gnome.Papers");
+    f.box.put (web, ENTRY);
+    f.box.put (papers, ENTRY);
+
+    assert_cmpint (f.upgrade.command ("finish"), CompareOperator.EQ, 0);
+    assert_true ("NoDisplay=true" in f.box.read (web));
+    assert_cmpstr (f.box.read (papers), CompareOperator.EQ, ENTRY);
+}
+
+GenericSet<string> names (string first, string second) {
+    var set = new GenericSet<string> (str_hash, str_equal);
+    set.add (first);
+    set.add (second);
+    return set;
+}
+
 void test_remote_goes_with_last_app () {
     var f = first_boot ();
     f.flatpaks.old_refs = { WEB };
@@ -232,6 +263,7 @@ public static int main (string[] args) {
     Test.add_func ("/upgrade/going-back", test_going_back);
     Test.add_func ("/upgrade/unknown-command", test_unknown_command);
     Test.add_func ("/upgrade/first-boot", test_finish_and_cleanup);
+    Test.add_func ("/upgrade/same-id", test_same_id_stays_visible);
     Test.add_func ("/upgrade/last-app", test_remote_goes_with_last_app);
     Test.add_func ("/upgrade/missing-from-download", test_missing_from_download);
     Test.add_func ("/upgrade/switched-by-hand", test_switched_by_hand);

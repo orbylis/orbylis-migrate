@@ -78,6 +78,13 @@ public class Migrate.SystemFlatpaks : Flatpaks {
         transaction.set_no_interaction (true);
         transaction.set_no_deploy (no_deploy);
         transaction.set_no_pull (no_pull);
+        // Flatpak holds an id from one remote: one that both have changes remote, which needs saying
+        foreach (unowned string installed_ref in installed (Apps.OLD_REMOTE)) {
+            if (installed_ref in refs) {
+                transaction.set_reinstall (true);
+                break;
+            }
+        }
 
         uint64 total = 0;
         uint64 done = 0;

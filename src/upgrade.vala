@@ -328,7 +328,14 @@ public class Migrate.Upgrade : Object {
         }
         Apps.carry_overrides (flatpaks ().path);
         Apps.carry_patterns (runner);
-        Apps.hide (flatpaks ().path, plan.old_refs);
+        // An app whose id stays the same has already changed remote: only those replaced under a new id are hidden
+        string[] replaced = {};
+        for (int i = 0; i < plan.old_refs.length; i++) {
+            if (plan.old_refs[i] != plan.new_refs[i]) {
+                replaced += plan.old_refs[i];
+            }
+        }
+        Apps.hide (flatpaks ().path, replaced);
         flatpaks ().disable_remote (Apps.OLD_REMOTE);
         // For the notice after sign-in
         var kept = string.joinv ("\n", plan.kept);
