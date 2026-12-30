@@ -1,0 +1,3 @@
+# orbylis-keep-file
+# The locked-down user the upgrade screen runs as. Its shell must be in /etc/shells, or pkexec refuses to run
+u orbylis-upgrade - "Orbylis Desktop upgrade" /var/lib/orbylis-upgrade /bin/sh

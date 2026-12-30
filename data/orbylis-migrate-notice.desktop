@@ -1,0 +1,6 @@
+# orbylis-keep-file
+[Desktop Entry]
+Type=Application
+Name=Upgrade notice
+Exec=/usr/libexec/orbylis-migrate-notice
+NoDisplay=true

@@ -1,0 +1,17 @@
+// orbylis-keep-file
+// The upgrade screen's user has no password: it may run its one helper and join a network, and nothing else is changed
+polkit.addRule(function(action, subject) {
+    if (subject.user !== "orbylis-upgrade" || !subject.local) {
+        return polkit.Result.NOT_HANDLED;
+    }
+    if (action.id === "org.freedesktop.policykit.exec"
+            && action.lookup("program") === "/usr/libexec/orbylis-upgrade-helper") {
+        return polkit.Result.YES;
+    }
+    if (action.id === "org.freedesktop.NetworkManager.network-control"
+            || action.id === "org.freedesktop.NetworkManager.wifi.scan"
+            || action.id === "org.freedesktop.NetworkManager.settings.modify.system") {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});

@@ -32,7 +32,7 @@ flatpak_dep = [flatpak, meson.get_compiler('vala').find_library('flatpak', dirs:
 
 core = static_library('migrate-core',
     'src/names.vala', 'src/files.vala', 'src/runner.vala', 'src/system.vala', 'src/user.vala', 'src/flatpaks.vala',
-    'src/system-flatpaks.vala', 'src/apps.vala', 'src/upgrade.vala', 'src/person.vala', resources, flatpak_vapi,
+    'src/system-flatpaks.vala', 'src/apps.vala', 'src/upgrade.vala', 'src/person.vala', 'src/notice.vala', resources, flatpak_vapi,
     dependencies: [glib, flatpak_dep],
     vala_args: ['--gresources', meson.project_source_root() / 'data' / 'migrate.gresource.xml',
                 '--vapidir', meson.current_build_dir()],
@@ -41,7 +41,8 @@ core_dep = declare_dependency(link_whole: core, dependencies: [glib, flatpak],
                               include_directories: include_directories('.'))
 
 foreach tool : [['orbylis-migrate-system', 'system'], ['orbylis-migrate-user', 'user'],
-                ['orbylis-migrate-person', 'person'], ['orbylis-upgrade-helper', 'helper']]
+                ['orbylis-migrate-person', 'person'], ['orbylis-upgrade-helper', 'helper'],
+                ['orbylis-migrate-notice', 'notice']]
     built = executable(tool[0], 'src/tools/@0@.vala'.format(tool[1]), dependencies: core_dep, install: true,
                        install_dir: libexecdir)
     if tool[1] == 'user'
@@ -56,6 +57,14 @@ shared_module('pam_orbylis_migrate', 'pam/pam_orbylis_migrate.c', name_prefix: '
 unitdir = prefix / 'lib/systemd/system'
 install_data('data/orbylis-migrate-system.service', 'data/orbylis-migrate.socket', 'data/orbylis-migrate@.service',
              'data/orbylis-migrate-cleanup.service', install_dir: unitdir)
+
+datadir = prefix / get_option('datadir')
+install_data('data/orbylis-migrate-notice.desktop', install_dir: get_option('sysconfdir') / 'xdg' / 'autostart')
+install_data('data/orbylis.flatpakrepo', install_dir: datadir / 'orbylis-migrate')
+install_data('data/orbylis-upgrade.sysusers', install_dir: prefix / 'lib/sysusers.d', rename: 'orbylis-upgrade.conf')
+install_data('data/orbylis-upgrade.tmpfiles', install_dir: prefix / 'lib/tmpfiles.d', rename: 'orbylis-upgrade.conf')
+install_data('data/49-orbylis-upgrade.rules', install_dir: datadir / 'polkit-1/rules.d')
+install_data('data/orbylis-upgrade-session', install_dir: libexecdir, install_mode: 'rwxr-xr-x')
 
 # A PAM stack edited on this computer, or a paired computer not yet upgraded, still asks for the old names
 foreach module : ['family', 'home_migrate', 'pin']

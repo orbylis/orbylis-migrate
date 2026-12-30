@@ -1,0 +1,4 @@
+#!/bin/sh
+# orbylis-keep-file: what greetd starts for the upgrade screen: a compositor with that one program in it
+exec systemd-cat -t orbylis-upgrade env XDG_SESSION_TYPE=wayland \
+    dbus-run-session -- mutter --wayland --no-x11 -- /usr/bin/org.orbylis.upgrade "$@"

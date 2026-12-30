@@ -1,5 +1,5 @@
 # orbylis-keep-file
-foreach name : ['names', 'system', 'apps', 'upgrade', 'user']
+foreach name : ['names', 'system', 'apps', 'upgrade', 'user', 'notice']
     test(name, executable('test-' + name, 'test-@0@.vala'.format(name), 'helpers.vala', dependencies: core_dep),
          protocol: 'tap', args: ['--tap'])
 endforeach
