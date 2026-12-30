@@ -1,0 +1,14 @@
+# orbylis-keep-file
+[Unit]
+Description=Rename this computer's Oculus Desktop system accounts
+# Before the accounts are made anew. That is before any disk is mounted: ordering this after local-fs.target makes a
+# cycle, which systemd breaks by dropping some other job, so the computer does not finish starting.
+DefaultDependencies=no
+After=systemd-remount-fs.service
+Before=systemd-sysusers.service sysinit.target
+ConditionPathExists=!/etc/orbylis-migrate/system.done
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/orbylis-migrate-system --accounts

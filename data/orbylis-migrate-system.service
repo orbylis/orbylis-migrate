@@ -2,8 +2,9 @@
 [Unit]
 Description=Move this computer's Oculus Desktop names to Orbylis
 DefaultDependencies=no
-After=local-fs.target
-Before=systemd-sysusers.service systemd-tmpfiles-setup.service sysinit.target
+Wants=orbylis-migrate-accounts.service
+After=local-fs.target orbylis-migrate-accounts.service systemd-sysusers.service
+Before=systemd-tmpfiles-setup.service sysinit.target
 ConditionPathExists=!/etc/orbylis-migrate/system.done
 
 [Service]

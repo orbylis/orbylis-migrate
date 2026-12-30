@@ -79,6 +79,7 @@ finishes the move.
 %{_libdir}/security/pam_orbylis_migrate.so
 %{_libdir}/security/pam_oculus_*.so
 %{_bindir}/oculus-pairing-bridge
+%{_unitdir}/orbylis-migrate-accounts.service
 %{_unitdir}/orbylis-migrate-system.service
 %{_unitdir}/orbylis-migrate.socket
 %{_unitdir}/orbylis-migrate@.service

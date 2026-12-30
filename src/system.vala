@@ -277,6 +277,21 @@ public class Migrate.System : Object {
                || Files.exists (path ("var/lib/flatpak/repo/oculus.trustedkeys.gpg"));
     }
 
+    /* The renaming of the accounts alone: it has to happen before systemd-sysusers, which runs before any disk is
+     * mounted, and needs only /etc. migrate () does the rest once the disks are there. */
+    public int migrate_accounts () {
+        try {
+            if (!FileUtils.test (path ("etc/orbylis-migrate/system.done"), FileTest.EXISTS)) {
+                accounts ();
+            }
+        } catch (Error e) {
+            failed = true;
+            log ("accounts: " + e.message);
+        }
+
+        return failed ? 1 : 0;
+    }
+
     public int migrate () {
         var stamp = path ("etc/orbylis-migrate/system.done");
         // The stamp is in /etc, which each deployment has its own copy of: after a rollback it runs again

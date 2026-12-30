@@ -9,7 +9,7 @@ part is safe to run again.
 | `org.orbylis.upgrade` | in the upgrade image | network, free-space and encryption checks, one progress bar while Orbylis and the apps download, restart. "Not now" goes back |
 | `orbylis-upgrade-helper` | the screen's root half, through polkit | `run`, `finish`, `go-back`, `cleanup`, `restart` |
 | `org.orbylis.upgrade --first-boot` | first start of Orbylis, before the login screen | installs the downloaded apps, carries Flatpak permissions, hides the old apps |
-| `orbylis-migrate-system` | early in the first boot | system accounts, `/var` and `/etc` folders, settings, units, authselect, AccountsService, app IDs |
+| `orbylis-migrate-system` | early in the first boot | system accounts (on their own first, with `--accounts`, before `systemd-sysusers`), `/var` and `/etc` folders, settings, units, authselect, AccountsService, app IDs |
 | `pam_orbylis_migrate` and `orbylis-migrate@` | a person's first sign-in, with the login screen showing progress | opens their keyring (TPM-sealed key or password), then `orbylis-migrate-user` |
 | `orbylis-migrate-cleanup` | after the first sign-in | removes the replaced apps, the old remote and the pin on the Oculus system (`/boot` is 1 GiB: a pinned third system would stop later updates) |
 | `orbylis-migrate-notice` | with the desktop | says once which apps have no new version, or that settings did not move |

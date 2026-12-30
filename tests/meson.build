@@ -1,7 +1,7 @@
 # orbylis-keep-file
 foreach name : ['names', 'system', 'apps', 'upgrade', 'user', 'notice', 'flatpaks']
     test(name, executable('test-' + name, 'test-@0@.vala'.format(name), 'helpers.vala', dependencies: core_dep),
-         protocol: 'tap', args: ['--tap'])
+         protocol: 'tap', args: ['--tap'], env: {'UNITS': meson.project_source_root() / 'data'})
 endforeach
 
 test('person', executable('test-person', 'test-person.vala', 'helpers.vala', dependencies: core_dep),

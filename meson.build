@@ -55,7 +55,7 @@ shared_module('pam_orbylis_migrate', 'pam/pam_orbylis_migrate.c', name_prefix: '
               install: true, install_dir: libdir / 'security')
 
 unitdir = prefix / 'lib/systemd/system'
-install_data('data/orbylis-migrate-system.service', 'data/orbylis-migrate.socket', 'data/orbylis-migrate@.service',
+install_data('data/orbylis-migrate-accounts.service', 'data/orbylis-migrate-system.service', 'data/orbylis-migrate.socket', 'data/orbylis-migrate@.service',
              'data/orbylis-migrate-cleanup.service', install_dir: unitdir)
 
 datadir = prefix / get_option('datadir')

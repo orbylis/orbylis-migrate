@@ -34,6 +34,43 @@ void test_accounts () {
                    + "usermod %s -l orbylis-lighting -d /var/lib/orbylis-lighting oculus-lighting".printf (prefix));
 }
 
+void test_accounts_alone () {
+    var f = new Fixture ();
+    f.box.put ("etc/group", "oculus-rgb:x:970:\n");
+    f.box.put ("var/lib/oculus-pairing/devices.json", "{}");
+    assert_cmpint (f.migration.migrate_accounts (), CompareOperator.EQ, 0);
+    assert_cmpstr (f.runner.all (), CompareOperator.EQ,
+                   "groupmod --prefix %s -n orbylis-rgb oculus-rgb".printf (f.box.root));
+    assert_true (f.box.exists ("var/lib/oculus-pairing/devices.json"));
+    assert_false (f.box.exists ("etc/orbylis-migrate/system.done"));
+
+    f.box.put ("etc/orbylis-migrate/system.done");
+    assert_cmpint (f.migration.migrate_accounts (), CompareOperator.EQ, 0);
+    assert_cmpint (f.runner.commands.length, CompareOperator.EQ, 1);
+}
+
+string[] ordered (string unit, string key) {
+    var file = new KeyFile ();
+    try {
+        file.load_from_file (Path.build_filename (Environment.get_variable ("UNITS"), unit), KeyFileFlags.NONE);
+        return file.has_key ("Unit", key) ? file.get_string ("Unit", key).split (" ") : new string[0];
+    } catch (Error e) {
+        error ("%s: %s", unit, e.message);
+    }
+}
+
+/* systemd-sysusers runs before any disk is mounted: a unit can be before it or after the mounts, never both. Both
+ * makes a cycle that stops the computer from starting. */
+void test_units_make_no_cycle () {
+    const string ACCOUNTS = "orbylis-migrate-accounts.service";
+    const string SYSTEM = "orbylis-migrate-system.service";
+    assert_true ("systemd-sysusers.service" in ordered (ACCOUNTS, "Before"));
+    assert_false ("local-fs.target" in ordered (ACCOUNTS, "After"));
+    assert_true ("local-fs.target" in ordered (SYSTEM, "After"));
+    assert_false ("systemd-sysusers.service" in ordered (SYSTEM, "Before"));
+    assert_true (ACCOUNTS in ordered (SYSTEM, "Wants"));
+}
+
 void test_account_already_there () {
     var f = new Fixture ();
     f.box.put ("etc/group", "oculus-rgb:x:970:\norbylis-rgb:x:969:\n");
@@ -201,6 +238,8 @@ void test_failure_is_tried_again () {
 public static int main (string[] args) {
     Test.init (ref args);
     Test.add_func ("/system/accounts", test_accounts);
+    Test.add_func ("/system/accounts-alone", test_accounts_alone);
+    Test.add_func ("/system/unit-order", test_units_make_no_cycle);
     Test.add_func ("/system/account-already-there", test_account_already_there);
     Test.add_func ("/system/state-folder", test_state_folder_moves);
     Test.add_func ("/system/two-folders", test_two_folders_are_kept);

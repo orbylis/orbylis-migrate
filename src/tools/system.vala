@@ -1,7 +1,15 @@
-/* orbylis-keep-file: /usr/libexec/orbylis-migrate-system [--root DIR] */
+/* orbylis-keep-file: /usr/libexec/orbylis-migrate-system [--accounts] [--root DIR] */
 int main (string[] args) {
-    var root = args.length == 3 && args[1] == "--root" ? args[2] : "/";
+    var root = "/";
+    var only_accounts = false;
+    for (int i = 1; i < args.length; i++) {
+        if (args[i] == "--accounts") {
+            only_accounts = true;
+        } else if (args[i] == "--root" && i + 1 < args.length) {
+            root = args[++i];
+        }
+    }
     var migration = new Migrate.System (root);
     migration.logged.connect ((message) => printerr ("orbylis-migrate: %s\n", message));
-    return migration.migrate ();
+    return only_accounts ? migration.migrate_accounts () : migration.migrate ();
 }
