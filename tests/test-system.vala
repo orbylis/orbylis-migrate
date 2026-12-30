@@ -109,6 +109,20 @@ void test_two_folders_are_kept () {
     assert_true ("both exist" in f.messages[0]);
 }
 
+void test_the_app_plan_keeps_the_old_names () {
+    var f = new Fixture ();
+    var plan = "{\"old\" : [\"app/com.oculusdesktop.web/x86_64/stable\"]}";
+    f.box.put ("var/lib/orbylis-migrate/plan.json", plan);
+    f.box.put ("var/lib/orbylis-pairing/devices.json", "com.oculusdesktop.web");
+    try {
+        f.migration.state ();
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+    assert_cmpstr (f.box.read ("var/lib/orbylis-migrate/plan.json"), CompareOperator.EQ, plan);
+    assert_cmpstr (f.box.read ("var/lib/orbylis-pairing/devices.json"), CompareOperator.EQ, "org.orbylis.web");
+}
+
 void test_configuration () {
     var f = new Fixture ();
     f.box.put ("usr/libexec/orbylis-pin");
@@ -243,6 +257,7 @@ public static int main (string[] args) {
     Test.add_func ("/system/account-already-there", test_account_already_there);
     Test.add_func ("/system/state-folder", test_state_folder_moves);
     Test.add_func ("/system/two-folders", test_two_folders_are_kept);
+    Test.add_func ("/system/app-plan", test_the_app_plan_keeps_the_old_names);
     Test.add_func ("/system/configuration", test_configuration);
     Test.add_func ("/system/new-image-file-wins", test_new_image_file_wins);
     Test.add_func ("/system/units", test_units);

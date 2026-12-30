@@ -213,7 +213,8 @@ public class Migrate.System : Object {
         var list6 = Files.children (folder);
         foreach (unowned string name in list6.data) {
             var top = Path.build_filename (folder, name);
-            if (!name.has_prefix ("orbylis") || Files.is_link (top)) {
+            // Not our own: the upgrade's app plan names the old ids on purpose
+            if (!name.has_prefix ("orbylis") || name == "orbylis-migrate" || Files.is_link (top)) {
                 continue;
             }
 
