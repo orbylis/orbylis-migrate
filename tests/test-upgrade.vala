@@ -259,6 +259,23 @@ void test_boot_full () {
     assert_false (f.box.exists ("bootc.args"));
 }
 
+/* The platform goes in before what may need it to unpack */
+void test_platform_first () {
+    var f = first_boot ();
+    const string PLATFORM = "runtime/org.orbylis.Platform/x86_64/27.0";
+    const string CODECS = "runtime/org.orbylis.extracodecs/x86_64/27.0";
+    var plan = new Migrate.Apps.Plan ();
+    plan.install = { CODECS, NEW_WEB, PLATFORM };
+    try {
+        Migrate.Apps.write (f.box.at ("var/lib/orbylis-migrate/plan.json"), plan);
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+    assert_cmpint (f.upgrade.command ("finish"), CompareOperator.EQ, 0);
+    var calls = joined (f.flatpaks.calls);
+    assert_true ("deploy offline %s\ndeploy offline %s %s".printf (PLATFORM, CODECS, NEW_WEB) in calls);
+}
+
 void test_remote_goes_with_last_app () {
     var f = first_boot ();
     f.flatpaks.old_refs = { WEB };
@@ -301,6 +318,7 @@ public static int main (string[] args) {
     Test.add_func ("/upgrade/unpin", test_unpin);
     Test.add_func ("/upgrade/own-pin", test_own_pin_stays);
     Test.add_func ("/upgrade/boot-full", test_boot_full);
+    Test.add_func ("/upgrade/platform-first", test_platform_first);
     Test.add_func ("/upgrade/last-app", test_remote_goes_with_last_app);
     Test.add_func ("/upgrade/missing-from-download", test_missing_from_download);
     Test.add_func ("/upgrade/switched-by-hand", test_switched_by_hand);

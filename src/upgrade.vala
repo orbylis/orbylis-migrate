@@ -355,7 +355,28 @@ public class Migrate.Upgrade : Object {
     }
 
     private void deploy (string[] refs, bool offline) throws Error {
-        Progress report = (done, size) => progress (size > 0 ? (double) done / size : 0);
+        // Some add-ons unpack their download with the platform's tools, which Flatpak does not count as needing it:
+        // without a network that fails unless the platform is in first
+        string[] platform = {};
+        string[] rest = {};
+        foreach (unowned string wanted in refs) {
+            if (wanted.has_prefix ("runtime/org.orbylis.Platform/")) {
+                platform += wanted;
+            } else {
+                rest += wanted;
+            }
+        }
+        var share = platform.length == 0 ? 0 : rest.length == 0 ? 1 : 0.3;
+        deploy_together (platform, offline, 0, share);
+        deploy_together (rest, offline, share, 1 - share);
+    }
+
+    /* Installs refs in one go, their progress being the part of the bar from `from`, `share` long */
+    private void deploy_together (string[] refs, bool offline, double from, double share) throws Error {
+        if (refs.length == 0) {
+            return;
+        }
+        Progress report = (done, size) => progress (from + (size > 0 ? (double) done / size : 0) * share);
         try {
             flatpaks ().deploy (refs, offline, report);
         } catch (Error e) {
