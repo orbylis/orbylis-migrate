@@ -1,7 +1,7 @@
 # orbylis-keep-file
 Name:       orbylis-migrate
 Version:    27.0
-Release:    %autorelease
+Release:    %autorelease -b 1
 Summary:    Moves an Oculus Desktop computer to Orbylis Desktop
 License:    GPL-3.0-or-later
 URL:        https://github.com/orbylis/orbylis-migrate
@@ -38,8 +38,9 @@ Requires:   shadow-utils
 Requires:   systemd
 
 %description
-Moves a computer and its accounts from Oculus Desktop to the Orbylis Desktop names: system accounts and folders, the
-installed apps, and each person's settings, files and saved passwords when they sign in.
+Moves a computer and its accounts from Oculus Desktop to the Orbylis Desktop
+names: system accounts and folders, the installed apps, and each person's
+settings, files and saved passwords when they sign in.
 
 %package -n orbylis-upgrade
 Summary:    The screen an Oculus Desktop computer upgrades to Orbylis Desktop from
@@ -52,8 +53,8 @@ Requires:   rpm-ostree
 Requires:   skopeo
 
 %description -n orbylis-upgrade
-Downloads Orbylis Desktop and the apps a computer has, and restarts into it. On the first start of Orbylis Desktop it
-finishes the move.
+Downloads Orbylis Desktop and the apps a computer has, and restarts into it.
+On the first start of Orbylis Desktop it finishes the move.
 
 %prep
 %autosetup
@@ -72,6 +73,7 @@ finishes the move.
 %systemd_post orbylis-migrate-system.service orbylis-migrate.socket orbylis-migrate-cleanup.service
 
 %files
+%license LICENSE
 %{_libexecdir}/orbylis-migrate-system
 %{_libexecdir}/orbylis-migrate-user
 %{_libexecdir}/orbylis-migrate-person
@@ -89,6 +91,7 @@ finishes the move.
 %config(noreplace) %{_sysconfdir}/xdg/autostart/orbylis-migrate-notice.desktop
 
 %files -n orbylis-upgrade
+%license LICENSE
 %{_bindir}/org.orbylis.upgrade
 %{_libexecdir}/orbylis-upgrade-session
 %{_sysusersdir}/orbylis-upgrade.conf
