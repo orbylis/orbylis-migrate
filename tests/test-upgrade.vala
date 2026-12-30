@@ -371,8 +371,9 @@ void test_approvals_kept () {
     var f = first_boot ();
     f.flatpaks.old_refs = { PAPERS };
     var plan = new Migrate.Apps.Plan ();
-    plan.install = { PAPERS };
+    plan.install = { PAPERS, NEW_WEB };
     f.box.put ("var/lib/orbylis-services/settled/org.gnome.Papers", "abc");
+    f.box.put ("var/lib/orbylis-services/settled/org.orbylis.web", "abc");
     f.box.put ("var/lib/orbylis-services/settled/com.example.Other", "abc");
     try {
         Migrate.Apps.write (f.box.at ("var/lib/orbylis-migrate/plan.json"), plan);
@@ -381,6 +382,7 @@ void test_approvals_kept () {
     }
     assert_cmpint (f.upgrade.command ("finish"), CompareOperator.EQ, 0);
     assert_false (f.box.exists ("var/lib/orbylis-services/settled/org.gnome.Papers"));
+    assert_false (f.box.exists ("var/lib/orbylis-services/settled/org.orbylis.web"));
     assert_true (f.box.exists ("var/lib/orbylis-services/settled/com.example.Other"));
 }
 

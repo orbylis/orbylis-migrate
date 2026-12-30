@@ -461,13 +461,14 @@ public class Migrate.Upgrade : Object {
         }
     }
 
-    /* An app whose id stays the same is reinstalled from the new remote: the old copy goes first, which the app
-     * services would take for the person removing the app, forgetting what was approved for it. Without their note
-     * of the version they last saw, they keep it. */
-    private void keep_approvals (string[] refs) throws Error {
-        foreach (unowned string installed_ref in flatpaks ().installed (Apps.OLD_REMOTE)) {
-            if (installed_ref in refs && installed_ref.has_prefix ("app/")) {
-                FileUtils.unlink (path ("var/lib/orbylis-services/settled/" + installed_ref.split ("/")[1]));
+    /* The app services take an app that is missing, but whose version they have noted, for one the person removed,
+     * and forget what was approved for it. Both an app reinstalled under its old id (the old copy goes first) and one
+     * with a new id (the note was renamed with the rest) look like that while they go in. Without the note, they keep
+     * the approval. */
+    private void keep_approvals (string[] refs) {
+        foreach (unowned string wanted in refs) {
+            if (wanted.has_prefix ("app/")) {
+                FileUtils.unlink (path ("var/lib/orbylis-services/settled/" + wanted.split ("/")[1]));
             }
         }
     }
