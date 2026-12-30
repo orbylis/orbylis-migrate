@@ -19,3 +19,11 @@ test('pam', executable('test-pam', 'test-pam.vala', 'helpers.vala', dependencies
      env: {'PAM_DRIVER': pam_driver.full_path(), 'PAM_MODULE': pam_module.full_path(),
            'PAM_TOKEN': pam_token.full_path()},
      depends: [pam_driver, pam_module, pam_token])
+
+mutter = find_program('mutter', required: false)
+if mutter.found()
+    splash_test = executable('test-splash', 'test-splash.vala', 'helpers.vala', splash_sources, splash_resources,
+                             dependencies: splash_dependencies + core_dep)
+    test('splash', find_program('in-compositor.sh'), args: [splash_test.full_path(), '--tap'], protocol: 'tap',
+         depends: splash_test, timeout: 180)
+endif

@@ -5,7 +5,7 @@ prefix = get_option('prefix')
 libexecdir = prefix / get_option('libexecdir')
 libdir = prefix / get_option('libdir')
 
-add_project_arguments('-D_GNU_SOURCE', language: 'c')
+add_project_arguments('-D_GNU_SOURCE', '-DGETTEXT_PACKAGE="orbylis-migrate"', language: 'c')
 add_project_arguments('--vapidir', meson.current_build_dir(), language: 'vala')
 
 gnome = import('gnome')
@@ -64,4 +64,5 @@ foreach module : ['family', 'home_migrate', 'pin']
 endforeach
 install_symlink('oculus-pairing-bridge', pointing_to: 'orbylis-pairing-bridge', install_dir: prefix / get_option('bindir'))
 
+subdir('src/splash')
 subdir('tests')
