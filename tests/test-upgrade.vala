@@ -12,6 +12,7 @@ class FakeFlatpaks : Migrate.Flatpaks {
     public string[] new_refs = {};
     public bool no_network = false;
     public bool cache_missing = false;
+    public string? refused = null;
 
     public FakeFlatpaks (string where) {
         path = where;
@@ -52,6 +53,10 @@ class FakeFlatpaks : Migrate.Flatpaks {
         calls.add ("deploy %s %s".printf (offline ? "offline" : "online", string.joinv (" ", refs)));
         if (offline && cache_missing) {
             throw new IOError.FAILED ("not in the cache");
+        }
+        // As Flatpak does it: one refusal and nothing of the lot goes in
+        if (refused != null && refused in refs) {
+            throw new IOError.FAILED ("asks for access that has not been approved");
         }
         foreach (unowned string installed_ref in refs) {
             new_refs += installed_ref;
@@ -336,6 +341,49 @@ void test_progress_lines () {
     assert_true (Migrate.Upgrade.switch_fraction ("Pulling") == -1);
 }
 
+void test_one_refused () {
+    var f = first_boot ();
+    var plan = new Migrate.Apps.Plan ();
+    plan.install = { PAPERS, NEW_WEB };
+    plan.old_refs = { PAPERS, WEB };
+    plan.new_refs = { PAPERS, NEW_WEB };
+    try {
+        Migrate.Apps.write (f.box.at ("var/lib/orbylis-migrate/plan.json"), plan);
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+    f.flatpaks.refused = NEW_WEB;
+    assert_cmpint (f.upgrade.command ("finish"), CompareOperator.EQ, 0);
+    assert_true (PAPERS in f.flatpaks.new_refs);
+    assert_false (NEW_WEB in f.flatpaks.new_refs);
+    assert_cmpstr (f.box.read ("var/lib/orbylis-migrate/not-installed"), CompareOperator.EQ, "org.orbylis.web\n");
+    assert_false (f.box.exists ("var/lib/orbylis-migrate/plan.json"));
+}
+
+void test_all_refused () {
+    var f = first_boot ();
+    f.flatpaks.refused = NEW_WEB;
+    assert_cmpint (f.upgrade.command ("finish"), CompareOperator.EQ, 1);
+    assert_true (f.box.exists ("var/lib/orbylis-migrate/plan.json"));
+}
+
+void test_approvals_kept () {
+    var f = first_boot ();
+    f.flatpaks.old_refs = { PAPERS };
+    var plan = new Migrate.Apps.Plan ();
+    plan.install = { PAPERS };
+    f.box.put ("var/lib/orbylis-services/settled/org.gnome.Papers", "abc");
+    f.box.put ("var/lib/orbylis-services/settled/com.example.Other", "abc");
+    try {
+        Migrate.Apps.write (f.box.at ("var/lib/orbylis-migrate/plan.json"), plan);
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+    assert_cmpint (f.upgrade.command ("finish"), CompareOperator.EQ, 0);
+    assert_false (f.box.exists ("var/lib/orbylis-services/settled/org.gnome.Papers"));
+    assert_true (f.box.exists ("var/lib/orbylis-services/settled/com.example.Other"));
+}
+
 public static int main (string[] args) {
     Test.init (ref args);
     Test.add_func ("/upgrade/downloads", test_downloads);
@@ -357,6 +405,9 @@ public static int main (string[] args) {
     Test.add_func ("/upgrade/last-app", test_remote_goes_with_last_app);
     Test.add_func ("/upgrade/missing-from-download", test_missing_from_download);
     Test.add_func ("/upgrade/switched-by-hand", test_switched_by_hand);
+    Test.add_func ("/upgrade/one-refused", test_one_refused);
+    Test.add_func ("/upgrade/all-refused", test_all_refused);
+    Test.add_func ("/upgrade/approvals-kept", test_approvals_kept);
     Test.add_func ("/upgrade/progress-lines", test_progress_lines);
     return Test.run ();
 }

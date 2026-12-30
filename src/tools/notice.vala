@@ -3,7 +3,8 @@ int main (string[] args) {
     Intl.setlocale (LocaleCategory.ALL, "");
     Intl.textdomain ("orbylis-migrate");
     var state = Path.build_filename (Environment.get_user_state_dir (), "orbylis-migrate");
-    var notice = new Migrate.Notice ("/var/lib/orbylis-migrate/kept", state, (title, body) => {
+    var notice = new Migrate.Notice ("/var/lib/orbylis-migrate/kept",
+                                    "/var/lib/orbylis-migrate/not-installed", state, (title, body) => {
         var bus = Bus.get_sync (BusType.SESSION);
         Migrate.wait_for_name (bus, "org.freedesktop.Notifications", 60);
         var hints = new VariantBuilder (new VariantType ("a{sv}"));

@@ -9,7 +9,8 @@ class Fixture {
     }
 
     public void run () {
-        var notice = new Migrate.Notice (box.at ("kept"), box.at ("state"),
+        var notice = new Migrate.Notice (box.at ("kept"), box.at ("not-installed"),
+                                         box.at ("state"),
                                          (title, body) => told.add (title + ": " + body));
         try {
             notice.run ();
@@ -69,10 +70,22 @@ void test_waits_for_the_service () {
     bus.down ();
 }
 
+void test_not_installed_once () {
+    var f = new Fixture ();
+    f.box.put ("not-installed", "");
+    f.run ();
+    f.box.put ("not-installed", "com.example.Refused\n");
+    f.run ();
+    f.run ();
+    assert_cmpint (f.told.length, CompareOperator.EQ, 1);
+    assert_true ("Software: com.example.Refused" in f.told[0]);
+}
+
 public static int main (string[] args) {
     Test.init (ref args);
     Test.add_func ("/notice/nothing", test_nothing_to_say);
     Test.add_func ("/notice/kept-apps", test_kept_apps_once);
+    Test.add_func ("/notice/not-installed", test_not_installed_once);
     Test.add_func ("/notice/failed", test_failed_move_told_once_each_time);
     Test.add_func ("/notice/waits-for-the-service", test_waits_for_the_service);
     return Test.run ();

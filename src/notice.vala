@@ -26,11 +26,13 @@ namespace Migrate {
 
     public class Notice {
         private string kept;
+        private string not_installed;
         private string state;
         private Tell tell;
 
         /* kept is the list of apps the upgrade left, state the person's ~/.local/state/orbylis-migrate */
-        public Notice (string kept, string state, owned Tell tell) {
+        public Notice (string kept, string not_installed, string state, owned Tell tell) {
+            this.not_installed = not_installed;
             this.kept = kept;
             this.state = state;
             this.tell = (owned) tell;
@@ -42,23 +44,30 @@ namespace Migrate {
         }
 
         private void apps () throws Error {
-            var told = state + "/told-kept";
+            tell_once (kept, "told-kept", _("Some apps have no Orbylis version yet"),
+                       _("These stay as they are and are not updated: %s"));
+            tell_once (not_installed, "told-not-installed", _("Some apps could not be installed"),
+                       _("Install them again from Software: %s"));
+        }
+
+        /* Says `body` about the apps listed in `path`, once */
+        private void tell_once (string path, string marker, string title, string body) throws Error {
+            var told = state + "/" + marker;
             string list;
             if (FileUtils.test (told, FileTest.EXISTS)) {
                 return;
             }
             try {
-                FileUtils.get_contents (kept, out list);
+                FileUtils.get_contents (path, out list);
             } catch (FileError.NOENT e) {
                 return;
             }
 
             list = list.strip ();
             if (list != "") {
-                tell (_("Some apps have no Orbylis version yet"),
-                      _("These stay as they are and are not updated: %s").printf (list.replace ("\n", ", ")));
+                tell (title, body.printf (list.replace ("\n", ", ")));
+                remember (told);
             }
-            remember (told);
         }
 
         private void settings () throws Error {

@@ -401,6 +401,9 @@ public class Migrate.Upgrade : Object {
         }
     }
 
+    private string[] failed = {};
+    private string problem = "";
+
     private void deploy (string[] refs, bool offline) throws Error {
         // Some add-ons unpack their download with the platform's tools, which Flatpak does not count as needing it:
         // without a network that fails unless the platform is in first
@@ -418,12 +421,33 @@ public class Migrate.Upgrade : Object {
         deploy_together (rest, offline, share, 1 - share);
     }
 
-    /* Installs refs in one go, their progress being the part of the bar from `from`, `share` long */
+    /* Installs refs in one go, their progress being the part of the bar from `from`, `share` long. Flatpak gives up
+     * on the lot when one is refused, so what is left then goes in one at a time and only the refused one stays out. */
     private void deploy_together (string[] refs, bool offline, double from, double share) throws Error {
         if (refs.length == 0) {
             return;
         }
         Progress report = (done, size) => progress (from + (size > 0 ? (double) done / size : 0) * share);
+        try {
+            deploy_now (refs, offline, report);
+            return;
+        } catch (Error e) {
+            message ("installing together failed: %s", e.message);
+        }
+        for (int i = 0; i < refs.length; i++) {
+            try {
+                deploy_now ({ refs[i] }, offline, (done, size) => {});
+            } catch (Error e) {
+                message ("%s was not installed: %s", refs[i], e.message);
+                failed += refs[i];
+                problem = e.message;
+            }
+            progress (from + (i + 1.0) / refs.length * share);
+        }
+    }
+
+    private void deploy_now (string[] refs, bool offline, Progress report) throws Error {
+        keep_approvals (refs);
         try {
             flatpaks ().deploy (refs, offline, report);
         } catch (Error e) {
@@ -432,7 +456,19 @@ public class Migrate.Upgrade : Object {
             }
             // Something the download should have brought is not there: get it now
             message ("installing without a network failed: %s", e.message);
+            keep_approvals (refs);
             flatpaks ().deploy (refs, false, report);
+        }
+    }
+
+    /* An app whose id stays the same is reinstalled from the new remote: the old copy goes first, which the app
+     * services would take for the person removing the app, forgetting what was approved for it. Without their note
+     * of the version they last saw, they keep it. */
+    private void keep_approvals (string[] refs) throws Error {
+        foreach (unowned string installed_ref in flatpaks ().installed (Apps.OLD_REMOTE)) {
+            if (installed_ref in refs && installed_ref.has_prefix ("app/")) {
+                FileUtils.unlink (path ("var/lib/orbylis-services/settled/" + installed_ref.split ("/")[1]));
+            }
         }
     }
 
@@ -453,15 +489,20 @@ public class Migrate.Upgrade : Object {
             }
         }
 
+        failed = {};
         if (plan.install.length > 0) {
             deploy (plan.install, downloaded);
+        }
+        // Nothing went in: something is wrong with all of it, so it is tried again at the next start
+        if (failed.length > 0 && failed.length == plan.install.length) {
+            throw new Refused.FAILED ("%s", problem);
         }
         Apps.carry_overrides (flatpaks ().path);
         Apps.carry_patterns (runner);
         // An app whose id stays the same has already changed remote: only those replaced under a new id are hidden
         string[] replaced = {};
         for (int i = 0; i < plan.old_refs.length; i++) {
-            if (plan.old_refs[i] != plan.new_refs[i]) {
+            if (plan.old_refs[i] != plan.new_refs[i] && !(plan.new_refs[i] in failed)) {
                 replaced += plan.old_refs[i];
             }
         }
@@ -471,6 +512,14 @@ public class Migrate.Upgrade : Object {
         var kept = string.joinv ("\n", plan.kept);
         DirUtils.create_with_parents (state (""), 0755);
         FileUtils.set_contents (state ("kept"), kept == "" ? "" : kept + "\n");
+        string[] missed = {};
+        foreach (unowned string wanted in failed) {
+            if (wanted.has_prefix ("app/")) {
+                missed += wanted.split ("/")[1];
+            }
+        }
+        FileUtils.set_contents (state ("not-installed"),
+                                missed.length == 0 ? "" : string.joinv ("\n", missed) + "\n");
         Apps.write (state ("apps.done"), plan);
         FileUtils.unlink (state ("plan.json"));
         progress (1);
