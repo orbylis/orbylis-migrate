@@ -49,10 +49,31 @@ void test_failed_move_told_once_each_time () {
     assert_cmpint (f.told.length, CompareOperator.EQ, 2);
 }
 
+/* A service that appears a moment later is waited for; one that never does is given up on */
+void test_waits_for_the_service () {
+    var bus = new TestDBus (TestDBusFlags.NONE);
+    bus.up ();
+    try {
+        var connection = new DBusConnection.for_address_sync (bus.get_bus_address (),
+            DBusConnectionFlags.AUTHENTICATION_CLIENT | DBusConnectionFlags.MESSAGE_BUS_CONNECTION);
+        Timeout.add (500, () => {
+            Bus.own_name_on_connection (connection, "org.example.Late", BusNameOwnerFlags.NONE);
+            return Source.REMOVE;
+        });
+        assert_true (Migrate.wait_for_name (connection, "org.example.Late", 10));
+        assert_false (Migrate.wait_for_name (connection, "org.example.Never", 1));
+        connection.close_sync ();
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+    bus.down ();
+}
+
 public static int main (string[] args) {
     Test.init (ref args);
     Test.add_func ("/notice/nothing", test_nothing_to_say);
     Test.add_func ("/notice/kept-apps", test_kept_apps_once);
     Test.add_func ("/notice/failed", test_failed_move_told_once_each_time);
+    Test.add_func ("/notice/waits-for-the-service", test_waits_for_the_service);
     return Test.run ();
 }

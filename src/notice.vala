@@ -6,6 +6,24 @@
 namespace Migrate {
     public delegate void Tell (string title, string body) throws Error;
 
+    /* The notice starts with the desktop, which may be before the service that shows it */
+    public bool wait_for_name (DBusConnection bus, string name, uint seconds) {
+        var loop = new MainLoop ();
+        var found = false;
+        var watch = Bus.watch_name_on_connection (bus, name, BusNameWatcherFlags.NONE, () => {
+            found = true;
+            loop.quit ();
+        });
+        var limit = Timeout.add_seconds (seconds, () => {
+            loop.quit ();
+            return Source.CONTINUE;
+        });
+        loop.run ();
+        Source.remove (limit);
+        Bus.unwatch_name (watch);
+        return found;
+    }
+
     public class Notice {
         private string kept;
         private string state;

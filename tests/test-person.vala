@@ -61,6 +61,18 @@ class Fixture {
     }
 }
 
+/* The service ends right after asking for the cleanup: the asking must be over by then */
+void test_cleanup_is_asked_for () {
+    var f = new Fixture ();
+    f.own ();
+    var person = f.person ();
+    var asked = f.box.at ("asked");
+    person.systemctl = f.box.put ("systemctl", "#!/bin/sh\nsleep 1\necho \"$@\" > %s\n".printf (asked), 0755);
+    f.helper (person, "exit 0");
+    assert_cmpint (person.serve (), CompareOperator.EQ, 0);
+    assert_cmpstr (f.box.read ("asked"), CompareOperator.EQ, "start --no-block orbylis-migrate-cleanup.service\n");
+}
+
 void test_not_an_upgraded_computer () {
     var f = new Fixture ();
     FileUtils.remove (f.box.at ("state/from-oculus"));
@@ -201,6 +213,7 @@ void test_keyring_with_the_sealed_key () {
 public static int main (string[] args) {
     Test.init (ref args);
     user_tool = Environment.get_variable ("USER_TOOL");
+    Test.add_func ("/person/cleanup-asked", test_cleanup_is_asked_for);
     Test.add_func ("/person/not-upgraded", test_not_an_upgraded_computer);
     Test.add_func ("/person/once", test_moves_once);
     Test.add_func ("/person/failure", test_failure_is_noted);

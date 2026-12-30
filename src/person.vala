@@ -307,8 +307,10 @@ public class Migrate.Person : Object {
         note ("complete", true);
         try {
             FileUtils.set_contents (Path.build_filename (state, "signed-in"), "");
-            new Subprocess.newv ({ systemctl, "start", "--no-block", "orbylis-migrate-cleanup.service" },
-                                 SubprocessFlags.NONE);
+            var start = new Subprocess.newv ({ systemctl, "start", "--no-block", "orbylis-migrate-cleanup.service" },
+                                             SubprocessFlags.NONE);
+            // Waited for: when this service ends, whatever it started and left running is killed with it
+            start.wait_check ();
         } catch (Error e) {
             warning ("%s", e.message);
         }
