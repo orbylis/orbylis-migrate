@@ -77,6 +77,7 @@ class Fixture {
     public FakeRunner runner;
     public GenericArray<string> lines = new GenericArray<string> ();
     public Migrate.Upgrade upgrade;
+    public bool pinned = false;
 
     public Fixture (int switch_status = 0) {
         box.put ("proc/cmdline", "BOOT_IMAGE=/vmlinuz rw\n");
@@ -84,6 +85,7 @@ class Fixture {
         runner = new FakeRunner (answer);
         upgrade = new Migrate.Upgrade (flatpaks, runner, box.root);
         upgrade.free_for_test = (int64) (500 * GIB);
+        upgrade.boot_free_for_test = (int64) GIB;
         upgrade.said.connect ((line) => lines.add (line));
         upgrade.bootc = box.put ("bootc", """#!/bin/sh
 echo "$@" > "$(dirname "$0")/bootc.args"
@@ -107,7 +109,8 @@ exit %d
         if (argv[0] == "rpm-ostree") {
             return new Migrate.Result (0, """{"deployments": [
                 {"booted": true, "container-image-reference": "%s"},
-                {"booted": false, "pinned": false, "container-image-reference": "%s"}]}""".printf (IMAGE, IMAGE));
+                {"booted": false, "pinned": %s, "checksum": "oculus1",
+                 "container-image-reference": "%s"}]}""".printf (IMAGE, pinned.to_string (), IMAGE));
         }
         return new Migrate.Result ();
     }
@@ -225,6 +228,37 @@ GenericSet<string> names (string first, string second) {
     return set;
 }
 
+/* The pin made for the upgrade goes after a sign-in that worked, and before going back */
+void test_unpin () {
+    foreach (unowned string command in new string[] { "cleanup", "go-back" }) {
+        var f = new Fixture ();
+        assert_cmpint (f.upgrade.command ("run"), CompareOperator.EQ, 0);
+        assert_cmpstr (f.box.read ("var/lib/orbylis-migrate/pinned"), CompareOperator.EQ, "oculus1");
+        f.pinned = true;
+        assert_cmpint (f.upgrade.command (command), CompareOperator.EQ, 0);
+        assert_true ("ostree admin pin --unpin 1" in f.runner.all ());
+        assert_false (f.box.exists ("var/lib/orbylis-migrate/pinned"));
+    }
+}
+
+/* A pin a person made stays */
+void test_own_pin_stays () {
+    var f = new Fixture ();
+    f.pinned = true;
+    assert_cmpint (f.upgrade.command ("run"), CompareOperator.EQ, 0);
+    assert_cmpint (f.upgrade.command ("cleanup"), CompareOperator.EQ, 0);
+    assert_false ("ostree admin pin" in f.runner.all ());
+}
+
+void test_boot_full () {
+    var f = new Fixture ();
+    f.box.put ("boot/ostree/default-a/initramfs.img", string.nfill (2000, 'x'));
+    f.upgrade.boot_free_for_test = 500;
+    assert_cmpint (f.upgrade.command ("run"), CompareOperator.EQ, 1);
+    assert_cmpstr (f.lines[f.lines.length - 1], CompareOperator.EQ, "error boot 1500");
+    assert_false (f.box.exists ("bootc.args"));
+}
+
 void test_remote_goes_with_last_app () {
     var f = first_boot ();
     f.flatpaks.old_refs = { WEB };
@@ -264,6 +298,9 @@ public static int main (string[] args) {
     Test.add_func ("/upgrade/unknown-command", test_unknown_command);
     Test.add_func ("/upgrade/first-boot", test_finish_and_cleanup);
     Test.add_func ("/upgrade/same-id", test_same_id_stays_visible);
+    Test.add_func ("/upgrade/unpin", test_unpin);
+    Test.add_func ("/upgrade/own-pin", test_own_pin_stays);
+    Test.add_func ("/upgrade/boot-full", test_boot_full);
     Test.add_func ("/upgrade/last-app", test_remote_goes_with_last_app);
     Test.add_func ("/upgrade/missing-from-download", test_missing_from_download);
     Test.add_func ("/upgrade/switched-by-hand", test_switched_by_hand);

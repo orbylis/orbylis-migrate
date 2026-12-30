@@ -6,7 +6,7 @@
  *     run       on the splash image: download Orbylis and the replacement apps, ready for a restart
  *     finish    on the first Orbylis start: install the downloaded apps
  *     go-back   return to Oculus
- *     cleanup   after the first sign-in that worked: remove the old apps and their remote
+ *     cleanup   after the first sign-in that worked: remove the old apps, their remote and the pin on Oculus
  *     restart
  *
  * Each line said is for the screen: "state NAME", "progress PERCENT", "error CODE DETAIL" or "done". */
@@ -15,6 +15,7 @@ namespace Migrate {
     public errordomain Refused {
         SPACE,
         ENCRYPTING,
+        BOOT,
         DOWNLOAD,
         FAILED
     }
@@ -34,6 +35,7 @@ public class Migrate.Upgrade : Object {
     public string bootc = "bootc";
     /* Tests say how much room there is */
     public int64 free_for_test = -1;
+    public int64 boot_free_for_test = -1;
 
     private Flatpaks? given;
     private Runner runner;
@@ -158,21 +160,80 @@ public class Migrate.Upgrade : Object {
         }
     }
 
-    /* Keeps the Oculus deployment, however many switches follow */
-    private void pin () throws Error {
+    private Json.Array deployments () throws Error {
         var parser = new Json.Parser ();
         parser.load_from_data (output ({ "rpm-ostree", "status", "--json" }));
-        var deployments = parser.get_root ().get_object ().get_array_member ("deployments");
-        for (uint index = 0; index < deployments.get_length (); index++) {
-            var deployment = deployments.get_object_element (index);
+        return parser.get_root ().get_object ().get_array_member ("deployments");
+    }
+
+    /* Keeps the Oculus deployment through the upgrade's switches */
+    private void pin () throws Error {
+        var list = deployments ();
+        for (uint index = 0; index < list.get_length (); index++) {
+            var deployment = list.get_object_element (index);
             var origin = deployment.get_string_member_with_default ("container-image-reference", "");
             if (!deployment.get_boolean_member_with_default ("booted", false)
                 && !deployment.get_boolean_member_with_default ("staged", false) && "oculus-desktop/" in origin) {
                 if (!deployment.get_boolean_member_with_default ("pinned", false)) {
                     output ({ "ostree", "admin", "pin", index.to_string () });
+                    DirUtils.create_with_parents (state (""), 0755);
+                    FileUtils.set_contents (state ("pinned"),
+                                            deployment.get_string_member_with_default ("checksum", ""));
                 }
                 return;
             }
+        }
+    }
+
+    /* Releases the pin made here, not one a person made. /boot is too small to keep a third system, so a pin left
+     * behind would stop every later update. */
+    private void unpin () throws Error {
+        string checksum;
+        try {
+            FileUtils.get_contents (state ("pinned"), out checksum);
+        } catch (FileError e) {
+            return;
+        }
+
+        var list = deployments ();
+        for (uint index = 0; index < list.get_length (); index++) {
+            var deployment = list.get_object_element (index);
+            if (deployment.get_string_member_with_default ("checksum", "") == checksum
+                && deployment.get_boolean_member_with_default ("pinned", false)) {
+                output ({ "ostree", "admin", "pin", "--unpin", index.to_string () });
+            }
+        }
+        FileUtils.unlink (state ("pinned"));
+    }
+
+    /* Room on /boot for one more kernel, going by the largest there. ostree only finds out at shutdown, when the
+     * screen is gone and the computer would just come back to it. */
+    private void check_boot () throws Error {
+        var needed = (uint64) 0;
+        var kernels = path ("boot/ostree");
+        var list = Files.children (kernels);
+        foreach (unowned string name in list.data) {
+            var size = (uint64) 0;
+            var files = Files.files_below (Path.build_filename (kernels, name));
+            foreach (unowned string file in files.data) {
+                Posix.Stat info;
+                if (Posix.stat (file, out info) == 0) {
+                    size += info.st_size;
+                }
+            }
+            needed = uint64.max (needed, size);
+        }
+
+        uint64 free = boot_free_for_test;
+        if (boot_free_for_test < 0) {
+            Posix.statvfs stat;
+            if (Posix.statvfs_exec (path ("boot"), out stat) != 0) {
+                return;
+            }
+            free = (uint64) stat.f_bavail * (uint64) stat.f_frsize;
+        }
+        if (needed > free) {
+            throw new Refused.BOOT ("%s", (needed - free).to_string ());
         }
     }
 
@@ -180,6 +241,7 @@ public class Migrate.Upgrade : Object {
         say ("state checking");
         check ();
         pin ();
+        check_boot ();
 
         uint64 image_size;
         string? nvidia;
@@ -348,6 +410,8 @@ public class Migrate.Upgrade : Object {
     }
 
     public void cleanup () throws Error {
+        // Someone has signed in to Orbylis Desktop: the way back no longer needs keeping
+        unpin ();
         var plan = Apps.read (state ("apps.done"));
         if (plan == null) {
             return;
@@ -370,6 +434,7 @@ public class Migrate.Upgrade : Object {
 
     public void go_back () throws Error {
         say ("state going-back");
+        unpin ();
         output ({ "bootc", "rollback" });
         restart ();
     }
@@ -397,6 +462,7 @@ public class Migrate.Upgrade : Object {
             }
         } catch (Refused e) {
             var code = (e is Refused.SPACE) ? "space" : (e is Refused.ENCRYPTING) ? "encrypting"
+                       : (e is Refused.BOOT) ? "boot"
                        : (e is Refused.DOWNLOAD) ? "download" : "failed";
             say ("error %s %s".printf (code, e.message.replace ("\n", " ")));
             return 1;

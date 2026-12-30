@@ -11,7 +11,7 @@ part is safe to run again.
 | `org.orbylis.upgrade --first-boot` | first start of Orbylis, before the login screen | installs the downloaded apps, carries Flatpak permissions, hides the old apps |
 | `orbylis-migrate-system` | early in the first boot | system accounts, `/var` and `/etc` folders, settings, units, authselect, AccountsService, app IDs |
 | `pam_orbylis_migrate` and `orbylis-migrate@` | a person's first sign-in, with the login screen showing progress | opens their keyring (TPM-sealed key or password), then `orbylis-migrate-user` |
-| `orbylis-migrate-cleanup` | after the first sign-in | removes the replaced apps and the old remote |
+| `orbylis-migrate-cleanup` | after the first sign-in | removes the replaced apps, the old remote and the pin on the Oculus system (`/boot` is 1 GiB: a pinned third system would stop later updates) |
 | `orbylis-migrate-notice` | with the desktop | says once which apps have no new version, or that settings did not move |
 
 Old folder names stay as links and old settings stay in place, so going back with `bootc rollback` still works. A

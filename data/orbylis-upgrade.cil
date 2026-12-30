@@ -1,16 +1,18 @@
 ; The upgrade screen runs as a login screen does (xdm_t), and pkexec leaves what it starts there. Its helper switches
-; the system (bootc, ostree, Flatpak), so it gets a type of its own that moves it to the domain services run in. Only
+; the system (bootc, ostree, Flatpak), so it gets a type of its own that moves it to the installer's domain: the only one that may write the new system's
+; files with types this policy does not know yet (mac_admin). Only
 ; polkit's rule for the screen's own user lets pkexec run it.
 (type orbylis_upgrade_exec_t)
 (roletype object_r orbylis_upgrade_exec_t)
 (typeattributeset file_type (orbylis_upgrade_exec_t))
 (typeattributeset exec_type (orbylis_upgrade_exec_t))
+(roletype system_r install_t)
 (allow xdm_t orbylis_upgrade_exec_t (file (getattr open read execute map ioctl)))
-(allow xdm_t unconfined_service_t (process (transition)))
-(allow unconfined_service_t orbylis_upgrade_exec_t (file (entrypoint getattr open read execute map ioctl)))
+(allow xdm_t install_t (process (transition)))
+(allow install_t orbylis_upgrade_exec_t (file (entrypoint getattr open read execute map ioctl)))
 ; Its lines go back to the screen
-(allow unconfined_service_t xdm_t (fd (use)))
-(allow unconfined_service_t xdm_t (fifo_file (getattr read write append ioctl)))
-(allow unconfined_service_t xdm_t (process (sigchld)))
-(typetransition xdm_t orbylis_upgrade_exec_t process unconfined_service_t)
+(allow install_t xdm_t (fd (use)))
+(allow install_t xdm_t (fifo_file (getattr read write append ioctl)))
+(allow install_t xdm_t (process (sigchld)))
+(typetransition xdm_t orbylis_upgrade_exec_t process install_t)
 (filecon "/usr/libexec/orbylis-upgrade-helper" file (system_u object_r orbylis_upgrade_exec_t ((s0) (s0))))

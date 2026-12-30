@@ -322,6 +322,11 @@ public class Splash.Window : Gtk.ApplicationWindow {
                     format_size (uint64.parse (detail), FormatSizeFlags.IEC_UNITS));
                 retry = false;
                 break;
+            case "boot":
+                problem.show_title (_("Not Enough Room to Start Up"), "drive-harddisk");
+                problem_detail.label = _("This computer’s startup partition is too full for Orbylis Desktop. Go back to Oculus Desktop and report this with Feedback.");
+                retry = false;
+                break;
             case "encrypting":
                 problem.show_title (_("Encryption Is Not Finished"), "changes-prevent");
                 problem_detail.label = _("This computer’s disk is still being encrypted. Go back to Oculus Desktop, let it finish, then upgrade.");
