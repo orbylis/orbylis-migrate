@@ -27,6 +27,7 @@ BuildRequires: dconf
 BuildRequires: libsecret
 BuildRequires: mutter
 BuildRequires: oo7-daemon
+BuildRequires: shadow-utils
 BuildRequires: xdg-desktop-portal
 
 Requires:   dbus-daemon

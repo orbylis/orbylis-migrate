@@ -28,12 +28,26 @@ class Fixture {
             return;
         }
         try {
+            add_user ();
             FileUtils.chmod (box.root, 0755);
             new Subprocess.newv ({ "chown", "-R", "%u:%u".printf (account.uid, account.gid), box.at ("home") },
                                  SubprocessFlags.NONE).wait_check ();
         } catch (Error e) {
             error ("%s", e.message);
         }
+    }
+
+    /* The message bus only starts for a user the system knows, and a CI container has none but root. Never outside
+     * a container. */
+    private void add_user () throws Error {
+        if (Posix.getpwuid ((Posix.uid_t) account.uid) != null) {
+            return;
+        }
+        if (!FileUtils.test ("/run/.containerenv", FileTest.EXISTS) && !FileUtils.test ("/.dockerenv", FileTest.EXISTS)) {
+            return;
+        }
+        new Subprocess.newv ({ "useradd", "--no-create-home", "--uid", account.uid.to_string (), "migrate-test" },
+                             SubprocessFlags.NONE).wait_check ();
     }
 
     public Migrate.Person person (string password = "", Migrate.Person.Ask? ask = null) {
