@@ -206,10 +206,43 @@ public class Migrate.Upgrade : Object {
         FileUtils.unlink (state ("pinned"));
     }
 
-    /* Room on /boot for one more kernel, going by the largest there. ostree only finds out at shutdown, when the
-     * screen is gone and the computer would just come back to it. */
-    private void check_boot () throws Error {
+    /* The folder on /boot of the kernel that is running, named by the ostree= word; "" when it cannot be told */
+    private string booted_kernel () throws Error {
+        string cmdline;
+        FileUtils.get_contents (path ("proc/cmdline"), out cmdline);
+        foreach (unowned string word in cmdline.split_set (" \n")) {
+            // ostree=/ostree/boot.1/<stateroot>/<checksum>/0
+            var parts = word.split ("/");
+            if (word.has_prefix ("ostree=") && parts.length == 6) {
+                return "%s-%s".printf (parts[3], parts[4]);
+            }
+        }
+
+        return "";
+    }
+
+    /* Whether a person asked for a system other than the running one to be kept */
+    private bool kept_by_hand () throws Error {
+        var list = deployments ();
+        for (uint index = 0; index < list.get_length (); index++) {
+            var deployment = list.get_object_element (index);
+            if (!deployment.get_boolean_member_with_default ("booted", false)
+                && deployment.get_boolean_member_with_default ("pinned", false)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /* Room on /boot for one more kernel, going by the largest there: ostree only finds out at shutdown, when the
+     * screen is gone and the computer would just come back to it. /boot holds two. A computer whose last Oculus Desktop
+     * had another kernel than this image's has no room for a third, so that system has to go as Orbylis Desktop comes
+     * (ostree removes its kernel first). Returns whether it can be kept, and refuses when even that is not enough. */
+    private bool check_boot () throws Error {
         var needed = (uint64) 0;
+        var others = (uint64) 0;
+        var booted = booted_kernel ();
         var kernels = path ("boot/ostree");
         var list = Files.children (kernels);
         foreach (unowned string name in list.data) {
@@ -222,26 +255,40 @@ public class Migrate.Upgrade : Object {
                 }
             }
             needed = uint64.max (needed, size);
+            if (booted != "" && name != booted) {
+                others += size;
+            }
         }
 
         uint64 free = boot_free_for_test;
         if (boot_free_for_test < 0) {
             Posix.statvfs stat;
             if (Posix.statvfs_exec (path ("boot"), out stat) != 0) {
-                return;
+                return true;
             }
             free = (uint64) stat.f_bavail * (uint64) stat.f_frsize;
         }
-        if (needed > free) {
-            throw new Refused.BOOT ("%s", (needed - free).to_string ());
+        if (needed <= free) {
+            return true;
         }
+        if (kept_by_hand ()) {
+            others = 0;
+        }
+        if (needed > free + others) {
+            throw new Refused.BOOT ("%s", (needed - free - others).to_string ());
+        }
+
+        return false;
     }
 
     public void run () throws Error {
         say ("state checking");
         check ();
-        pin ();
-        check_boot ();
+        // An earlier try's pin would hold room that may be needed now
+        unpin ();
+        if (check_boot ()) {
+            pin ();
+        }
 
         uint64 image_size;
         string? nvidia;

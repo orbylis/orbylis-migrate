@@ -241,6 +241,38 @@ void test_unpin () {
     }
 }
 
+/* /boot holds two kernels: when the old Oculus Desktop's is not this one, it is not kept */
+Fixture two_kernels () {
+    var f = new Fixture ();
+    f.box.put ("proc/cmdline", "BOOT_IMAGE=/vmlinuz rw ostree=/ostree/boot.1/default/new/0 quiet\n");
+    f.box.put ("boot/ostree/default-new/initramfs.img", string.nfill (2000, 'x'));
+    f.box.put ("boot/ostree/default-old/initramfs.img", string.nfill (2000, 'x'));
+    f.upgrade.boot_free_for_test = 1000;
+    return f;
+}
+
+void test_boot_without_oculus () {
+    var f = two_kernels ();
+    f.box.put ("var/lib/orbylis-migrate/pinned", "oculus1");
+    assert_cmpint (f.upgrade.command ("run"), CompareOperator.EQ, 0);
+    assert_false ("ostree admin pin" in f.runner.all ());
+    assert_false (f.box.exists ("var/lib/orbylis-migrate/pinned"));
+}
+
+void test_boot_kept_by_hand () {
+    var f = two_kernels ();
+    f.pinned = true;
+    assert_cmpint (f.upgrade.command ("run"), CompareOperator.EQ, 1);
+    assert_cmpstr (f.lines[f.lines.length - 1], CompareOperator.EQ, "error boot 1000");
+}
+
+void test_boot_too_small () {
+    var f = two_kernels ();
+    f.box.put ("boot/ostree/default-old/initramfs.img", "x");
+    assert_cmpint (f.upgrade.command ("run"), CompareOperator.EQ, 1);
+    assert_cmpstr (f.lines[f.lines.length - 1], CompareOperator.EQ, "error boot 999");
+}
+
 /* A pin a person made stays */
 void test_own_pin_stays () {
     var f = new Fixture ();
@@ -317,6 +349,9 @@ public static int main (string[] args) {
     Test.add_func ("/upgrade/same-id", test_same_id_stays_visible);
     Test.add_func ("/upgrade/unpin", test_unpin);
     Test.add_func ("/upgrade/own-pin", test_own_pin_stays);
+    Test.add_func ("/upgrade/boot-without-oculus", test_boot_without_oculus);
+    Test.add_func ("/upgrade/boot-kept-by-hand", test_boot_kept_by_hand);
+    Test.add_func ("/upgrade/boot-too-small", test_boot_too_small);
     Test.add_func ("/upgrade/boot-full", test_boot_full);
     Test.add_func ("/upgrade/platform-first", test_platform_first);
     Test.add_func ("/upgrade/last-app", test_remote_goes_with_last_app);
