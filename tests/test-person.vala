@@ -28,7 +28,7 @@ class Fixture {
             return;
         }
         try {
-            FileUtils.chmod (box.root, 0711);
+            FileUtils.chmod (box.root, 0755);
             new Subprocess.newv ({ "chown", "-R", "%u:%u".printf (account.uid, account.gid), box.at ("home") },
                                  SubprocessFlags.NONE).wait_check ();
         } catch (Error e) {
@@ -42,6 +42,18 @@ class Fixture {
         person.systemctl = "true";
         person.said.connect ((line) => lines.add (line));
         return person;
+    }
+
+    /* The tool under test, copied to where the other user may run it: a build folder can be closed to it */
+    public string user_copy () {
+        var copy = box.at ("orbylis-migrate-user");
+        try {
+            File.new_for_path (user_tool).copy (File.new_for_path (copy), FileCopyFlags.NONE);
+        } catch (Error e) {
+            error ("%s", e.message);
+        }
+        FileUtils.chmod (copy, 0755);
+        return copy;
     }
 
     public void helper (Migrate.Person person, string script) {
@@ -149,7 +161,7 @@ void test_keyring_with_the_password () {
     var f = new Fixture ();
     make_keyring (f, "correct horse");
     var person = f.person ("correct horse");
-    person.helper = user_tool;
+    person.helper = f.user_copy ();
     assert_cmpint (person.serve (), CompareOperator.EQ, 0);
     assert_true ("org.orbylis.Passkey" in schema_after (f, "correct horse"));
 }
@@ -165,7 +177,7 @@ void test_keyring_password_asked_for () {
         return "correct horse";
     };
     var person = f.person ("", ask);
-    person.helper = user_tool;
+    person.helper = f.user_copy ();
     assert_cmpint (person.serve (), CompareOperator.EQ, 0);
     assert_cmpstr (f.asked, CompareOperator.EQ, "password");
     assert_true ("org.orbylis.Passkey" in schema_after (f, "correct horse"));
@@ -181,7 +193,7 @@ void test_keyring_with_the_sealed_key () {
     var person = f.person ("");
     // Stands in for the TPM
     person.systemd_creds = f.box.put ("creds", "#!/bin/sh\ncat >/dev/null\nprintf 0123456789abcdef\n", 0755);
-    person.helper = user_tool;
+    person.helper = f.user_copy ();
     assert_cmpint (person.serve (), CompareOperator.EQ, 0);
     assert_true ("org.orbylis.Passkey" in schema_after (f, "0123456789abcdef"));
 }
